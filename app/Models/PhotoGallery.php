@@ -22,6 +22,12 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $import_report
  * @property Carbon|null $import_finished_at
  * @property Carbon|null $buyers_notified_at
+ * @property string|null $drive_folder
+ * @property list<string>|null $drive_folders
+ * @property string|null $faces_folder
+ * @property string|null $faces_status
+ * @property array<string, mixed>|null $faces_report
+ * @property Carbon|null $faces_finished_at
  * @property-read Event $event
  */
 class PhotoGallery extends Model
@@ -76,6 +82,22 @@ class PhotoGallery extends Model
         return $this->belongsToMany(User::class, 'photo_gallery_user')->withPivot('created_at');
     }
 
+    /**
+     * Pastas do Drive com as fotos, na ordem em que foram cadastradas.
+     *
+     * @return list<string>
+     */
+    public function driveFolders(): array
+    {
+        $folders = array_values(array_filter((array) ($this->drive_folders ?? []), 'is_string'));
+
+        if ($folders === [] && filled($this->drive_folder)) {
+            return [(string) $this->drive_folder];
+        }
+
+        return $folders;
+    }
+
     protected function casts(): array
     {
         return [
@@ -84,6 +106,9 @@ class PhotoGallery extends Model
             'import_report' => 'array',
             'import_finished_at' => 'datetime',
             'buyers_notified_at' => 'datetime',
+            'drive_folders' => 'array',
+            'faces_report' => 'array',
+            'faces_finished_at' => 'datetime',
         ];
     }
 

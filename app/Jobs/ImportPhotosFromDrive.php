@@ -5,7 +5,8 @@ namespace App\Jobs;
 use App\Models\PhotoGallery;
 use App\Services\Photos\Drive\DriveClient;
 use App\Services\Photos\Drive\DriveException;
-use App\Services\Photos\Drive\DriveFolderSource;
+use App\Services\Photos\Drive\DriveFoldersSource;
+use App\Services\Photos\Faces\FaceDetector;
 use App\Services\Photos\PhotoImporter;
 use App\Services\Photos\SourcePhoto;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -22,14 +23,20 @@ class ImportPhotosFromDrive implements ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 3600;
+    // Centenas de originais de 24 MP, com reconhecimento de rostos, passam de uma hora.
+    public int $timeout = 10800;
 
     public int $tries = 1;
 
-    public function __construct(public readonly int $galleryId) {}
-
-    public function handle(PhotoImporter $importer, DriveClient $drive): void
+    public function __construct(public readonly int $galleryId)
     {
+        $this->onConnection(config('kena.photos.queue_connection'));
+    }
+
+    public function handle(PhotoImporter $importer, DriveClient $drive, ?FaceDetector $faces = null): void
+    {
+        $faces ??= app(FaceDetector::class);
+
         $gallery = PhotoGallery::find($this->galleryId);
         if ($gallery === null) {
             return;
@@ -54,7 +61,12 @@ class ImportPhotosFromDrive implements ShouldQueue
         };
 
         try {
-            $source = (new DriveFolderSource($drive, (string) $gallery->drive_folder))
+            $folders = $gallery->driveFolders();
+            if ($folders === []) {
+                throw new InvalidArgumentException('Cadastre ao menos uma pasta do Drive antes de importar.');
+            }
+
+            $source = (new DriveFoldersSource($drive, $folders))
                 ->onListed(function (int $total) use (&$progress, $save): void {
                     $progress['total'] = $total;
                     $save();
@@ -76,6 +88,12 @@ class ImportPhotosFromDrive implements ShouldQueue
                 'import_report' => $result->toArray(),
                 'import_finished_at' => now(),
             ]);
+
+            // Com referências de rosto, compara as fotos novas logo em seguida.
+            if ($faces->isAvailable() && (filled($gallery->faces_folder) || $gallery->people()->whereNotNull('reference_embedding')->exists())) {
+                $gallery->update(['faces_status' => 'queued', 'faces_report' => null]);
+                RecognizeGalleryFaces::dispatch($gallery->id);
+            }
         } catch (DriveException|InvalidArgumentException $e) {
             $this->markFailed($gallery, $e->getMessage());
         }

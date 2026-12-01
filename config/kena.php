@@ -81,6 +81,16 @@ return [
         'drive' => [
             'credentials' => env('GOOGLE_DRIVE_CREDENTIALS'),
         ],
+        // Fila dos jobs longos de fotos (config/queue.php "photos"). Nos testes, a padrão.
+        'queue_connection' => env('PHOTOS_QUEUE_CONNECTION', env('QUEUE_CONNECTION') === 'sync' ? 'sync' : 'photos'),
+        // Reconhecimento facial local (scripts/faces). Sem o Python configurado, a importação só não marca rostos.
+        'faces' => [
+            'python' => env('KENA_FACES_PYTHON'),
+            // Semelhança (cosseno) para marcar sozinho, folga sobre a 2ª candidata e mínimo para sugerir.
+            'auto_threshold' => (float) env('KENA_FACES_AUTO', 0.45),
+            'auto_margin' => (float) env('KENA_FACES_MARGIN', 0.10),
+            'suggest_threshold' => (float) env('KENA_FACES_SUGGEST', 0.32),
+        ],
     ],
 
     /**

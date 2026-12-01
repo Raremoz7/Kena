@@ -62,14 +62,31 @@ final class DriveFolderSource implements PhotoSource
         return str_contains($input, 'drive.google.com') || preg_match('/^[A-Za-z0-9_-]{25,}$/', trim($input)) === 1;
     }
 
+    /** @var list<array{id: string, name: string, group: ?string, sort: string}>|null */
+    private ?array $listed = null;
+
+    /**
+     * Arquivos da pasta (lista uma vez só).
+     *
+     * @return list<array{id: string, name: string, group: ?string, sort: string}>
+     */
+    public function files(): array
+    {
+        if ($this->listed === null) {
+            $this->drive->folder($this->folderId);
+
+            $found = [];
+            $this->collect($this->folderId, null, $found);
+            usort($found, fn (array $a, array $b): int => strnatcasecmp($a['sort'], $b['sort']) ?: strcmp($a['id'], $b['id']));
+            $this->listed = $found;
+        }
+
+        return $this->listed;
+    }
+
     public function photos(): iterable
     {
-        $this->drive->folder($this->folderId);
-
-        $found = [];
-        $this->collect($this->folderId, null, $found);
-
-        usort($found, fn (array $a, array $b): int => strnatcasecmp($a['sort'], $b['sort']) ?: strcmp($a['id'], $b['id']));
+        $found = $this->files();
 
         // Antes do primeiro download o painel já sabe quantas fotos vêm.
         if ($this->onListed !== null) {

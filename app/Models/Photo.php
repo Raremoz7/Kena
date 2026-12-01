@@ -6,6 +6,8 @@ use App\Models\Concerns\ScopedThroughParent;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -17,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property string $thumb_path
  * @property int $width
  * @property int $height
+ * @property Carbon|null $faces_scanned_at
  */
 class Photo extends Model
 {
@@ -39,7 +42,18 @@ class Photo extends Model
     /** @return BelongsToMany<PhotoPerson, $this> */
     public function people(): BelongsToMany
     {
-        return $this->belongsToMany(PhotoPerson::class, 'photo_person')->withPivot('region');
+        return $this->belongsToMany(PhotoPerson::class, 'photo_person')->withPivot(['region', 'source', 'score']);
+    }
+
+    /** @return HasMany<PhotoFace, $this> */
+    public function faces(): HasMany
+    {
+        return $this->hasMany(PhotoFace::class);
+    }
+
+    protected function casts(): array
+    {
+        return ['faces_scanned_at' => 'datetime'];
     }
 
     public function organizationParent(): string

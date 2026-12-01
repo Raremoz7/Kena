@@ -34,10 +34,10 @@ export interface DriveState {
 interface Props {
     drive: DriveState;
     eventId: number;
-    value: string;
-    savedValue: string;
-    onChange: (value: string) => void;
-    error?: string;
+    values: string[];
+    savedValues: string[];
+    onChange: (values: string[]) => void;
+    errors?: Record<string, string | undefined>;
 }
 
 /**
@@ -45,7 +45,7 @@ interface Props {
  * O servidor guarda só o id: comparar o texto cru deixaria "?usp=sharing"
  * como alteração pendente mesmo depois de salvar.
  */
-function folderId(input: string): string {
+export function folderId(input: string): string {
     const text = input.trim();
     const match =
         text.match(/\/folders\/([A-Za-z0-9_-]{10,})/) ??
@@ -54,19 +54,27 @@ function folderId(input: string): string {
     return match ? match[1] : text;
 }
 
-/** Link da pasta do Drive, e-mail da conta de serviço e importação em fila. */
+/** Assinatura das pastas pelos ids, ignorando entradas vazias. */
+function folderSignature(values: string[]): string {
+    return values
+        .map(folderId)
+        .filter((id) => id !== '')
+        .join('\n');
+}
+
+/** Links das pastas do Drive, e-mail da conta de serviço e importação em fila. */
 export function DriveImportSection({
     drive,
     eventId,
-    value,
-    savedValue,
+    values,
+    savedValues,
     onChange,
-    error,
+    errors,
 }: Props) {
     const [copied, setCopied] = useState(false);
     const [starting, setStarting] = useState(false);
     const running = drive.status === 'queued' || drive.status === 'running';
-    const unsaved = folderId(value) !== folderId(savedValue);
+    const unsaved = folderSignature(values) !== folderSignature(savedValues);
 
     // Enquanto a fila trabalha, pergunta o andamento a cada poucos segundos.
     useEffect(() => {
@@ -108,6 +116,16 @@ export function DriveImportSection({
         );
     }
 
+    function updateFolder(index: number, value: string) {
+        const next = [...values];
+        next[index] = value;
+        onChange(next);
+    }
+
+    function removeFolder(index: number) {
+        onChange(values.filter((_, i) => i !== index));
+    }
+
     return (
         <section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-6">
             <div>
@@ -116,8 +134,8 @@ export function DriveImportSection({
                 </h2>
                 <p className="mt-1 font-body text-sm text-muted-foreground">
                     O editor exporta do Lightroom para uma pasta do Drive, uma
-                    subpasta por turma. Cole o link da pasta do evento, salve e
-                    importe.
+                    subpasta por turma. Cole os links das pastas do evento,
+                    salve e importe.
                 </p>
             </div>
 
@@ -157,20 +175,63 @@ export function DriveImportSection({
                 </p>
             )}
 
-            <FormField
-                label="Link da pasta do Drive"
-                htmlFor="drive_folder"
-                helper="Pode colar o link completo da pasta. Deixe vazio se as fotos vierem de outro lugar."
-                error={error}
-            >
-                <Input
-                    id="drive_folder"
-                    inputMode="url"
-                    value={value}
-                    onChange={(e) => onChange(e.target.value)}
-                    placeholder="https://drive.google.com/drive/folders/..."
-                />
-            </FormField>
+            <div className="flex flex-col gap-3">
+                {values.map((value, index) => (
+                    <div key={index} className="flex items-end gap-2">
+                        <FormField
+                            label={`Pasta ${index + 1}`}
+                            htmlFor={`drive_folder_${index}`}
+                            className="flex-1"
+                            error={errors?.[`drive_folders.${index}`]}
+                        >
+                            <Input
+                                id={`drive_folder_${index}`}
+                                inputMode="url"
+                                value={value}
+                                onChange={(e) =>
+                                    updateFolder(index, e.target.value)
+                                }
+                                placeholder="https://drive.google.com/drive/folders/..."
+                            />
+                        </FormField>
+                        {values.length > 1 && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="mb-0.5 shrink-0"
+                                onClick={() => removeFolder(index)}
+                                aria-label={`Remover pasta ${index + 1}`}
+                            >
+                                <Icon name="trash" size={18} />
+                            </Button>
+                        )}
+                    </div>
+                ))}
+            </div>
+
+            {errors?.drive_folders && (
+                <p className="font-body text-xs text-danger-text">
+                    {errors.drive_folders}
+                </p>
+            )}
+
+            <div>
+                <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onChange([...values, ''])}
+                    disabled={values.length >= 10}
+                >
+                    <Icon name="plus" size={15} /> Adicionar outra pasta
+                </Button>
+            </div>
+
+            <p className="font-body text-xs text-faint">
+                Uma pasta por fotógrafo, se quiser. Fotos repetidas entram uma
+                vez só.
+            </p>
 
             <div className="flex flex-wrap items-center gap-3">
                 <Button

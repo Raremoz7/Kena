@@ -8,6 +8,8 @@ use App\Models\Setting;
 use App\Services\Payments\MercadoPagoGateway;
 use App\Services\Payments\PaymentGateway;
 use App\Services\Photos\Drive\DriveClient;
+use App\Services\Photos\Faces\FaceDetector;
+use App\Services\Photos\Faces\PythonFaceDetector;
 use App\Services\Photos\PhotoOriginalStore;
 use App\Services\Photos\RoutingPhotoOriginalStore;
 use App\Support\MailSettings;
@@ -35,6 +37,11 @@ class AppServiceProvider extends ServiceProvider
         // Originais das fotos: o prefixo do original_ref escolhe entre a pasta local e o Google Drive.
         $this->app->singleton(DriveClient::class, fn (): DriveClient => DriveClient::fromConfig());
         $this->app->bind(PhotoOriginalStore::class, RoutingPhotoOriginalStore::class);
+        // Reconhecimento facial: um processo Python por job (o modelo não fica preso na memória do worker).
+        $this->app->bind(FaceDetector::class, fn (): FaceDetector => new PythonFaceDetector(
+            config('kena.photos.faces.python'),
+            base_path('scripts/faces/faces.py'),
+        ));
     }
 
     /**

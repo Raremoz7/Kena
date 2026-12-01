@@ -44,6 +44,18 @@ return [
             'after_commit' => false,
         ],
 
+        // Importação e reconhecimento de fotos levam até horas: fila própria, com um
+        // worker só (CPU e memória) e retry_after maior que o timeout do job, para
+        // o job não ser pego de novo no meio.
+        'photos' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'photos',
+            'retry_after' => 11000,
+            'after_commit' => false,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

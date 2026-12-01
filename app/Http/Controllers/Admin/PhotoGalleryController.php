@@ -8,10 +8,12 @@ use App\Jobs\RegeneratePhotoGalleryRenditions;
 use App\Mail\PhotoGalleryPublishedMail;
 use App\Models\Event;
 use App\Models\Photo;
+use App\Models\PhotoFace;
 use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
 use App\Services\Photos\Drive\DriveClient;
 use App\Services\Photos\Drive\DriveFolderSource;
+use App\Services\Photos\Faces\FaceDetector;
 use App\Services\Photos\PhotoGalleryAudience;
 use App\Services\Photos\PhotoRenditions;
 use App\Support\Money;
@@ -75,13 +77,14 @@ class PhotoGalleryController extends Controller
         return Inertia::render('admin/photos', ['events' => $rows]);
     }
 
-    public function edit(Event $event, DriveClient $drive, PhotoGalleryAudience $audience): Response
+    public function edit(Event $event, DriveClient $drive, PhotoGalleryAudience $audience, FaceDetector $detector): Response
     {
         $gallery = $event->photoGallery;
 
         return Inertia::render('admin/photo-gallery-form', [
             'shell' => $this->shell($event, $gallery),
             'drive' => $this->driveState($gallery, $drive),
+            'faces' => $this->facesState($gallery, $detector),
             'notify' => $gallery === null ? null : [
                 'published' => $gallery->status === 'published',
                 'audience' => $audience->count($gallery),
@@ -90,6 +93,8 @@ class PhotoGalleryController extends Controller
             ],
             'form' => [
                 'driveFolder' => $gallery?->drive_folder ? self::driveUrl($gallery->drive_folder) : '',
+                'driveFolders' => array_map(self::driveUrl(...), $gallery?->driveFolders() ?? []),
+                'facesFolder' => $gallery?->faces_folder ? self::driveUrl($gallery->faces_folder) : '',
                 'description' => $gallery->description ?? '',
                 'copyright_holder' => $gallery->copyright_holder ?? '',
                 'access_code' => $gallery->access_code ?? '',
@@ -116,6 +121,19 @@ class PhotoGalleryController extends Controller
 
         $data = $request->validate([
             'drive_folder' => ['nullable', 'string', 'max:500', function (string $attribute, mixed $value, Closure $fail): void {
+                if (filled($value) && DriveFolderSource::extractId($value) === null) {
+                    $fail('Não entendi o link da pasta do Drive. Cole o link da pasta (drive.google.com/drive/folders/...).');
+                }
+            }],
+            // Várias pastas (um fotógrafo por pasta). Sem o campo, vale o drive_folder acima.
+            'drive_folders' => ['sometimes', 'array', 'max:10'],
+            'drive_folders.*' => ['nullable', 'string', 'max:500', function (string $attribute, mixed $value, Closure $fail): void {
+                if (filled($value) && DriveFolderSource::extractId($value) === null) {
+                    $fail('Não entendi o link da pasta do Drive. Cole o link da pasta (drive.google.com/drive/folders/...).');
+                }
+            }],
+            // Pasta com uma foto por criança, nome do arquivo = nome dela.
+            'faces_folder' => ['nullable', 'string', 'max:500', function (string $attribute, mixed $value, Closure $fail): void {
                 if (filled($value) && DriveFolderSource::extractId($value) === null) {
                     $fail('Não entendi o link da pasta do Drive. Cole o link da pasta (drive.google.com/drive/folders/...).');
                 }
@@ -167,13 +185,22 @@ class PhotoGalleryController extends Controller
 
         $before = $event->photoGallery?->copyrightHolder();
 
+        $folders = array_key_exists('drive_folders', $data)
+            ? array_values(array_unique(array_filter(array_map(
+                fn ($f): ?string => filled($f) ? DriveFolderSource::extractId((string) $f) : null,
+                (array) $data['drive_folders'],
+            ))))
+            : (filled($data['drive_folder'] ?? null) ? [(string) DriveFolderSource::extractId($data['drive_folder'])] : []);
+
         $gallery = PhotoGallery::updateOrCreate(
             ['event_id' => $event->id],
             [
                 'description' => filled($data['description'] ?? null) ? trim($data['description']) : null,
                 'copyright_holder' => filled($data['copyright_holder'] ?? null) ? trim($data['copyright_holder']) : null,
                 'price_tiers' => $tiers,
-                'drive_folder' => filled($data['drive_folder'] ?? null) ? DriveFolderSource::extractId($data['drive_folder']) : null,
+                'drive_folder' => $folders[0] ?? null,
+                'drive_folders' => $folders !== [] ? $folders : null,
+                'faces_folder' => filled($data['faces_folder'] ?? null) ? DriveFolderSource::extractId($data['faces_folder']) : null,
                 ...(filled($data['access_code'] ?? null)
                     ? ['access_code' => strtoupper(trim((string) preg_replace('/\s+/', '-', trim($data['access_code']))))]
                     : []),
@@ -196,7 +223,7 @@ class PhotoGalleryController extends Controller
     {
         $gallery = $this->galleryOf($event);
 
-        if (blank($gallery->drive_folder)) {
+        if ($gallery->driveFolders() === []) {
             throw ValidationException::withMessages(['drive_folder' => 'Salve o link da pasta do Drive antes de importar.']);
         }
         if (! $drive->isConfigured()) {
@@ -277,13 +304,25 @@ class PhotoGalleryController extends Controller
     {
         $gallery = $this->galleryOf($event);
 
-        $people = $gallery->people()->withCount('photos')->get()
+        $suggested = PhotoFace::where('status', PhotoFace::SUGGESTED)
+            ->whereIn('photo_person_id', $gallery->people()->select('id'))
+            ->whereNotExists(fn ($q) => $q->from('photo_person')
+                ->whereColumn('photo_person.photo_id', 'photo_faces.photo_id')
+                ->whereColumn('photo_person.photo_person_id', 'photo_faces.photo_person_id'))
+            ->selectRaw('photo_person_id, count(*) as n')
+            ->groupBy('photo_person_id')
+            ->pluck('n', 'photo_person_id');
+
+        $people = $gallery->people()->withCount('photos')->orderBy('name')->get()
             ->map(fn (PhotoPerson $p): array => [
                 'id' => $p->id,
                 'name' => $p->name,
                 'face' => $p->face_path ? route('photos.face', $p, false) : null,
                 'photoCount' => $p->photos_count,
+                'suggestionCount' => (int) ($suggested[$p->id] ?? 0),
                 'hidden' => (bool) $p->hidden,
+                'hasReference' => filled($p->reference_embedding),
+                'href' => route('admin.photos.person', [$event, $p], false),
             ])->values();
 
         return Inertia::render('admin/photo-people', [
@@ -333,9 +372,16 @@ class PhotoGalleryController extends Controller
                 ->whereNotIn('photo_id', $already)
                 ->update(['photo_person_id' => $target->id]);
 
+            // Rostos reconhecidos acompanham a união.
+            PhotoFace::where('photo_person_id', $person->id)->update(['photo_person_id' => $target->id]);
+
             $updates = [];
             if ($target->face_path === null && $person->face_path !== null) {
                 $updates['face_path'] = $person->face_path;
+            }
+            if (blank($target->reference_embedding) && filled($person->reference_embedding)) {
+                $updates['reference_embedding'] = $person->reference_embedding;
+                $updates['reference_ref'] = $person->reference_ref;
             }
             // Se qualquer uma das duas estava escondida, a união continua escondida.
             if ($person->hidden && ! $target->hidden) {
@@ -424,7 +470,7 @@ class PhotoGalleryController extends Controller
         return [
             'configured' => $drive->isConfigured(),
             'email' => $drive->serviceAccountEmail(),
-            'hasFolder' => filled($gallery?->drive_folder),
+            'hasFolder' => ($gallery?->driveFolders() ?? []) !== [],
             'status' => $gallery?->import_status,
             'finishedAt' => $gallery?->import_finished_at?->format('d/m/Y H:i'),
             'error' => is_array($report) ? ($report['error'] ?? null) : null,
@@ -446,6 +492,39 @@ class PhotoGalleryController extends Controller
                     ->map(fn (string $reason, string $ref): array => ['ref' => $ref, 'reason' => $reason])
                     ->values()->take(20)->all(),
                 'failedCount' => count($failed),
+            ] : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function facesState(?PhotoGallery $gallery, FaceDetector $detector): array
+    {
+        $report = is_array($gallery?->faces_report) ? $gallery->faces_report : null;
+        $running = in_array($gallery?->faces_status, ['queued', 'running'], true);
+        $p = $running && is_array($report['progress'] ?? null) ? $report['progress'] : null;
+
+        return [
+            'available' => $detector->isAvailable(),
+            'hasFolder' => filled($gallery?->faces_folder),
+            'references' => $gallery?->people()->whereNotNull('reference_embedding')->count() ?? 0,
+            'status' => $gallery?->faces_status,
+            'finishedAt' => $gallery?->faces_finished_at?->format('d/m/Y H:i'),
+            'error' => $report['error'] ?? null,
+            'progress' => $p === null ? null : [
+                'stage' => (string) ($p['stage'] ?? 'fotos'),
+                'done' => (int) ($p['done'] ?? 0),
+                'total' => isset($p['total']) ? (int) $p['total'] : null,
+                'current' => $p['current'] ?? null,
+                'elapsed' => (int) ($p['elapsed'] ?? 0),
+            ],
+            'result' => ! $running && is_array($report) && isset($report['faces']) ? [
+                'references' => (int) ($report['references'] ?? 0),
+                'faces' => (int) $report['faces'],
+                'auto' => (int) ($report['auto'] ?? 0),
+                'suggested' => (int) ($report['suggested'] ?? 0),
+                'people' => (int) ($report['people'] ?? 0),
+                'noFace' => array_values((array) ($report['noFace'] ?? [])),
+                'ignored' => array_values((array) ($report['ignored'] ?? [])),
             ] : null,
         ];
     }
