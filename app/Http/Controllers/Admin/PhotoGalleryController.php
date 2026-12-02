@@ -17,6 +17,7 @@ use App\Services\Photos\Faces\FaceDetector;
 use App\Services\Photos\PhotoGalleryAudience;
 use App\Services\Photos\PhotoRenditions;
 use App\Support\Money;
+use App\Support\PhotoImageUrl;
 use App\Support\PhotoPriceTiers;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -317,7 +318,7 @@ class PhotoGalleryController extends Controller
             ->map(fn (PhotoPerson $p): array => [
                 'id' => $p->id,
                 'name' => $p->name,
-                'face' => $p->face_path ? route('photos.face', $p, false) : null,
+                'face' => $p->face_path ? PhotoImageUrl::face($p) : null,
                 'photoCount' => $p->photos_count,
                 'suggestionCount' => (int) ($suggested[$p->id] ?? 0),
                 'hidden' => (bool) $p->hidden,
@@ -356,8 +357,8 @@ class PhotoGalleryController extends Controller
                     'filename' => (string) $f->getAttribute('filename'),
                     'width' => (int) $f->getAttribute('width'),
                     'height' => (int) $f->getAttribute('height'),
-                    'thumb' => route('photos.image', ['photo' => $f->photo_id, 'variant' => 'thumb'], false),
-                    'preview' => route('photos.image', ['photo' => $f->photo_id, 'variant' => 'preview'], false),
+                    'thumb' => PhotoImageUrl::photo($f->photo_id, 'thumb'),
+                    'preview' => PhotoImageUrl::photo($f->photo_id, 'preview'),
                     'box' => [(float) $f->box[0], (float) $f->box[1], (float) $f->box[2], (float) $f->box[3]],
                 ])->values()->all();
 
@@ -473,7 +474,7 @@ class PhotoGalleryController extends Controller
             ->through(fn (Photo $p): array => [
                 'id' => $p->id,
                 'filename' => $p->filename,
-                'thumb' => route('photos.image', ['photo' => $p->id, 'variant' => 'thumb'], false),
+                'thumb' => PhotoImageUrl::photo($p->id, 'thumb'),
                 'group' => $p->group?->name,
                 'people' => $p->people->pluck('name')->values(),
             ]);

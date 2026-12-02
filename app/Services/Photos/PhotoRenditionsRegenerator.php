@@ -4,6 +4,7 @@ namespace App\Services\Photos;
 
 use App\Models\Photo;
 use App\Models\PhotoGallery;
+use App\Support\PhotoImageUrl;
 use RuntimeException;
 use Throwable;
 
@@ -57,6 +58,10 @@ final class PhotoRenditionsRegenerator
             } finally {
                 $original->release();
             }
+        }
+
+        if ($result['done'] > 0) {
+            PhotoImageUrl::bump();
         }
 
         return $result;

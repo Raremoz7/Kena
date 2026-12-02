@@ -10,6 +10,7 @@ use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
 use App\Models\PhotoPrivacyRequest;
 use App\Models\User;
+use App\Support\PhotoImageUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
@@ -312,5 +313,16 @@ class PhotoGalleryAccessTest extends TestCase
 
         $this->post("/fotos/{$this->slug}/privacidade", [])
             ->assertSessionHasErrors(['guardian_name', 'contact', 'child_name']);
+    }
+
+    public function test_image_urls_change_when_renditions_are_redone(): void
+    {
+        $before = PhotoImageUrl::photo($this->photo->id, 'thumb');
+        $this->assertStringContainsString('?v=', $before);
+        $this->assertSame($before, PhotoImageUrl::photo($this->photo->id, 'thumb'));
+
+        PhotoImageUrl::bump();
+
+        $this->assertNotSame($before, PhotoImageUrl::photo($this->photo->id, 'thumb'));
     }
 }
