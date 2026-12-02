@@ -10,6 +10,7 @@ use App\Models\PhotoFace;
 use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
 use App\Services\Photos\Faces\FaceDetector;
+use App\Services\Photos\Faces\FaceGroupNamer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -172,6 +173,34 @@ class PhotoFacesController extends Controller
         $face->update(['status' => PhotoFace::REJECTED]);
 
         return back()->with('status', 'Sugestão descartada.');
+    }
+
+    /** Dá nome a um grupo de rostos desconhecidos: vira pessoa (ou soma à que já tem o nome). */
+    public function nameGroup(Request $request, Event $event, int $cluster, FaceGroupNamer $namer): RedirectResponse
+    {
+        $gallery = $event->photoGallery ?? abort(404);
+        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
+
+        $faces = FaceGroupNamer::faces($gallery, $cluster);
+        abort_if($faces->isEmpty(), 404);
+
+        $result = $namer->name($gallery, $faces, $data['name']);
+        $n = $result['photos'];
+
+        return back()->with('status', ($n === 1 ? '1 foto marcada' : "{$n} fotos marcadas").' como '.$result['person']->name.'.');
+    }
+
+    /** Ignora um grupo de rostos desconhecidos (plateia, figurante). Não volta a aparecer. */
+    public function ignoreGroup(Event $event, int $cluster): RedirectResponse
+    {
+        $gallery = $event->photoGallery ?? abort(404);
+
+        $faces = FaceGroupNamer::faces($gallery, $cluster);
+        abort_if($faces->isEmpty(), 404);
+
+        PhotoFace::whereIn('id', $faces->pluck('id'))->update(['status' => PhotoFace::IGNORED, 'cluster' => null]);
+
+        return back()->with('status', 'Grupo ignorado.');
     }
 
     /**

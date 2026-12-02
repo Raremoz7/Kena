@@ -12,6 +12,8 @@ import { FormField } from '@/components/molecules/FormField';
 import { Modal } from '@/components/molecules/Modal';
 import { PhotoGalleryShell } from '@/components/organisms/photos/PhotoGalleryShell';
 import type { GalleryShellData } from '@/components/organisms/photos/PhotoGalleryShell';
+import { UnknownFaceGroups } from '@/components/organisms/photos/UnknownFaceGroups';
+import type { UnknownGroup } from '@/components/organisms/photos/UnknownFaceGroups';
 import { cn } from '@/lib/utils';
 
 interface Person {
@@ -47,9 +49,11 @@ function Face({ person }: { person: Person }) {
 export default function PhotoPeople({
     shell,
     people,
+    unknownGroups,
 }: {
     shell: GalleryShellData;
     people: Person[];
+    unknownGroups: UnknownGroup[];
 }) {
     const [query, setQuery] = useState('');
     const [renaming, setRenaming] = useState<Person | null>(null);
@@ -143,13 +147,19 @@ export default function PhotoPeople({
             <Head title={`Painel — Pessoas de ${shell.event.title}`} />
             <PhotoGalleryShell shell={shell} tab="pessoas">
                 {people.length === 0 ? (
-                    <div className="rounded-card border border-border py-14">
-                        <EmptyState
-                            icon="users"
-                            title="Ninguém identificado ainda"
-                            description="As pessoas aparecem aqui quando o importador lê os rostos marcados no Lightroom."
+                    <>
+                        <div className="rounded-card border border-border py-14">
+                            <EmptyState
+                                icon="users"
+                                title="Ninguém identificado ainda"
+                                description="As pessoas aparecem aqui quando o importador lê os rostos marcados no Lightroom."
+                            />
+                        </div>
+                        <UnknownFaceGroups
+                            groups={unknownGroups}
+                            eventId={shell.event.id}
                         />
-                    </div>
+                    </>
                 ) : (
                     <>
                         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -255,6 +265,11 @@ export default function PhotoPeople({
                                 </li>
                             ))}
                         </ul>
+
+                        <UnknownFaceGroups
+                            groups={unknownGroups}
+                            eventId={shell.event.id}
+                        />
 
                         {visible.length === 0 && (
                             <p className="py-10 text-center font-body text-sm text-muted-foreground">

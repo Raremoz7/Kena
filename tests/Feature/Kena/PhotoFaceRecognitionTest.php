@@ -10,6 +10,7 @@ use App\Models\PhotoFace;
 use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
 use App\Services\Photos\Faces\DetectedFace;
+use App\Services\Photos\Faces\FaceClusterer;
 use App\Services\Photos\Faces\FaceDetector;
 use App\Services\Photos\Faces\FaceMatcher;
 use App\Services\Photos\Faces\FaceReferenceImporter;
@@ -273,5 +274,72 @@ class PhotoFaceRecognitionTest extends TestCase
     {
         $this->assertSame('Alice de Carvalho', FaceReferenceImporter::nameOf('Alice  de Carvalho.HEIC'));
         $this->assertSame('Liz Corrêa', FaceReferenceImporter::nameOf('Liz Corrêa .jpg'));
+    }
+
+    /** @return array{0: Photo, 1: Photo, 2: Photo} fotos com o mesmo rosto desconhecido */
+    private function unknownTrio(): array
+    {
+        $this->child('Ana', 1);
+        $this->face($this->photo('ana.jpg'), self::vec(1, 0.95));
+        $photos = [$this->photo('a.jpg'), $this->photo('b.jpg'), $this->photo('c.jpg')];
+        foreach ($photos as $photo) {
+            $this->face($photo, self::vec(7));
+        }
+        $this->face($this->photo('sozinho.jpg'), self::vec(9));
+
+        app(FaceMatcher::class)->match($this->gallery);
+        $this->assertSame(1, app(FaceClusterer::class)->cluster($this->gallery));
+
+        return $photos;
+    }
+
+    public function test_unknown_faces_are_grouped_and_can_be_named(): void
+    {
+        [$a, $b, $c] = $this->unknownTrio();
+
+        $this->actingAs($this->panel, 'painel')
+            ->get("/painel/fotos/{$this->event->id}/pessoas")
+            ->assertInertia(fn (AssertableInertia $p) => $p
+                ->has('unknownGroups', 1)
+                ->where('unknownGroups.0.photoCount', 3));
+
+        $this->post("/painel/fotos/{$this->event->id}/desconhecidos/1/nomear", ['name' => ' Professora '])
+            ->assertSessionHasNoErrors()->assertRedirect();
+
+        $teacher = PhotoPerson::where('name', 'Professora')->firstOrFail();
+        $this->assertSame([[$a->id, 'manual'], [$b->id, 'manual'], [$c->id, 'manual']], $this->tagged($teacher));
+        $this->assertNotNull($teacher->reference_embedding);
+
+        // Reconhecer de novo não desfaz nem recria o grupo.
+        app(FaceMatcher::class)->match($this->gallery);
+        $this->assertSame(0, app(FaceClusterer::class)->cluster($this->gallery));
+        $this->assertCount(3, $this->tagged($teacher));
+    }
+
+    public function test_unknown_group_joins_person_with_same_name_or_is_ignored(): void
+    {
+        [$a] = $this->unknownTrio();
+        $ana = PhotoPerson::where('name', 'Ana')->firstOrFail();
+
+        $this->actingAs($this->panel, 'painel')
+            ->post("/painel/fotos/{$this->event->id}/desconhecidos/1/nomear", ['name' => 'ana'])
+            ->assertRedirect();
+        $this->assertSame(1, PhotoPerson::where('photo_gallery_id', $this->gallery->id)->count());
+        $this->assertContains([$a->id, 'manual'], $this->tagged($ana));
+
+        // Outro grupo: ignorar tira da lista e o reconhecimento não o traz de volta.
+        $others = [$this->photo('d.jpg'), $this->photo('e.jpg')];
+        foreach ($others as $photo) {
+            $this->face($photo, self::vec(20));
+        }
+        app(FaceMatcher::class)->match($this->gallery);
+        $this->assertSame(1, app(FaceClusterer::class)->cluster($this->gallery));
+
+        $this->post("/painel/fotos/{$this->event->id}/desconhecidos/1/ignorar")->assertRedirect();
+        app(FaceMatcher::class)->match($this->gallery);
+        $this->assertSame(0, app(FaceClusterer::class)->cluster($this->gallery));
+        $this->assertSame(2, PhotoFace::where('status', PhotoFace::IGNORED)->count());
+
+        $this->post("/painel/fotos/{$this->event->id}/desconhecidos/1/ignorar")->assertNotFound();
     }
 }

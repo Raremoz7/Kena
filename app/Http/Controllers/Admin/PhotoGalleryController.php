@@ -328,7 +328,45 @@ class PhotoGalleryController extends Controller
         return Inertia::render('admin/photo-people', [
             'shell' => $this->shell($event, $gallery),
             'people' => $people,
+            'unknownGroups' => self::unknownGroups($gallery),
         ]);
+    }
+
+    /**
+     * Grupos de rostos que não bateram com ninguém da lista, do maior para o
+     * menor. Cada foto aparece uma vez por grupo, com o maior rosto.
+     *
+     * @return list<array{cluster: int, photoCount: int, photos: list<array{id: int, filename: string, width: int, height: int, thumb: string, preview: string, box: array{0: float, 1: float, 2: float, 3: float}}>}>
+     */
+    private static function unknownGroups(PhotoGallery $gallery): array
+    {
+        $faces = PhotoFace::query()
+            ->join('photos', 'photos.id', '=', 'photo_faces.photo_id')
+            ->where('photos.photo_gallery_id', $gallery->id)
+            ->whereNotNull('photo_faces.cluster')
+            ->whereNull('photo_faces.status')
+            ->get(['photo_faces.id', 'photo_faces.cluster', 'photo_faces.box', 'photo_faces.photo_id', 'photos.filename', 'photos.width', 'photos.height', 'photos.position']);
+
+        $groups = [];
+        foreach ($faces->groupBy('cluster') as $cluster => $rows) {
+            $photos = $rows->sortByDesc(fn (PhotoFace $f): float => (float) $f->box[2])->unique('photo_id')
+                ->sortBy(fn (PhotoFace $f): int => (int) $f->getAttribute('position'))
+                ->map(fn (PhotoFace $f): array => [
+                    'id' => (int) $f->photo_id,
+                    'filename' => (string) $f->getAttribute('filename'),
+                    'width' => (int) $f->getAttribute('width'),
+                    'height' => (int) $f->getAttribute('height'),
+                    'thumb' => route('photos.image', ['photo' => $f->photo_id, 'variant' => 'thumb'], false),
+                    'preview' => route('photos.image', ['photo' => $f->photo_id, 'variant' => 'preview'], false),
+                    'box' => [(float) $f->box[0], (float) $f->box[1], (float) $f->box[2], (float) $f->box[3]],
+                ])->values()->all();
+
+            $groups[] = ['cluster' => (int) $cluster, 'photoCount' => count($photos), 'photos' => array_values($photos)];
+        }
+
+        usort($groups, fn (array $a, array $b): int => $b['photoCount'] <=> $a['photoCount']);
+
+        return $groups;
     }
 
     public function renamePerson(Request $request, PhotoPerson $person): RedirectResponse
