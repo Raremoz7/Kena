@@ -35,12 +35,18 @@ interface Props {
     emailCodeUrl: string;
     /** Fotos que a pessoa logada já comprou: ficam fora do carrinho. */
     ownedIds: number[];
+    /** Fotos sem nenhuma criança marcada (pés, palco, cenário). */
+    untaggedCount: number;
 }
 
 /** Lê o filtro da URL, para o link compartilhado e o "voltar" abrirem do mesmo jeito. */
-function readFilters(): { people: number[]; group: number | null } {
+function readFilters(): {
+    people: number[];
+    group: number | null;
+    untagged: boolean;
+} {
     if (typeof window === 'undefined') {
-        return { people: [], group: null };
+        return { people: [], group: null, untagged: false };
     }
 
     const params = new URLSearchParams(window.location.search);
@@ -49,8 +55,9 @@ function readFilters(): { people: number[]; group: number | null } {
         .map(Number)
         .filter((n) => Number.isInteger(n) && n > 0);
     const group = Number(params.get('turma')) || null;
+    const untagged = params.get('outras') === '1';
 
-    return { people, group };
+    return { people: untagged ? [] : people, group, untagged };
 }
 
 /** "Alice", "Alice e Helena", "Alice, Helena e mais 2". */
@@ -96,6 +103,7 @@ export default function PhotoGalleryPage({
     purchaseUrl,
     emailCodeUrl,
     ownedIds,
+    untaggedCount,
 }: Props) {
     const { event, tiers } = gallery;
     const [initial] = useState(readFilters);
@@ -103,6 +111,8 @@ export default function PhotoGalleryPage({
         initial.people,
     );
     const [groupId, setGroupId] = useState<number | null>(initial.group);
+    // "Outras fotos": só as que não têm criança marcada. Exclui o filtro de pessoa.
+    const [untagged, setUntagged] = useState(initial.untagged);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [cartOpen, setCartOpen] = useState(false);
     const [viewing, setViewing] = useState<number | null>(null);
@@ -178,10 +188,12 @@ export default function PhotoGalleryPage({
             photos.filter(
                 (p) =>
                     (groupId === null || p.group === groupId) &&
-                    (selectedPeople.length === 0 ||
-                        p.people.some((id) => selectedPeople.includes(id))),
+                    (untagged
+                        ? p.people.length === 0
+                        : selectedPeople.length === 0 ||
+                          p.people.some((id) => selectedPeople.includes(id))),
             ),
-        [photos, groupId, selectedPeople],
+        [photos, groupId, selectedPeople, untagged],
     );
 
     const cartPhotos = useMemo(
@@ -193,12 +205,17 @@ export default function PhotoGalleryPage({
     );
     const quote = quotePhotos(cartPhotos.length, tiers);
     const notInCart = visible.filter((p) => !cart.has(p.id));
-    const filtering = selectedPeople.length > 0 || groupId !== null;
+    const filtering = selectedPeople.length > 0 || groupId !== null || untagged;
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         params.delete('pessoas');
         params.delete('turma');
+        params.delete('outras');
+
+        if (untagged) {
+            params.set('outras', '1');
+        }
 
         if (selectedPeople.length) {
             params.set('pessoas', selectedPeople.join(','));
@@ -214,9 +231,10 @@ export default function PhotoGalleryPage({
             '',
             `${window.location.pathname}${qs ? `?${qs}` : ''}`,
         );
-    }, [selectedPeople, groupId]);
+    }, [selectedPeople, groupId, untagged]);
 
     function togglePerson(id: number) {
+        setUntagged(false);
         setSelectedPeople((cur) =>
             cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
         );
@@ -225,11 +243,18 @@ export default function PhotoGalleryPage({
     function clearFilters() {
         setSelectedPeople([]);
         setGroupId(null);
+        setUntagged(false);
+    }
+
+    function toggleUntagged() {
+        setSelectedPeople([]);
+        setUntagged((cur) => !cur);
     }
 
     function filterOnly(id: number) {
         setViewing(null);
         setGroupId(null);
+        setUntagged(false);
         setSelectedPeople([id]);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -373,6 +398,19 @@ export default function PhotoGalleryPage({
                             ? namesLabel(selectedNames.map(firstName))
                             : 'Pessoas'}
                     </button>
+                    {untaggedCount > 0 && (
+                        <Chip active={untagged} onClick={toggleUntagged}>
+                            Outras fotos
+                            <span
+                                className={cn(
+                                    'text-xs tabular-nums',
+                                    untagged ? 'opacity-70' : 'text-faint',
+                                )}
+                            >
+                                {untaggedCount}
+                            </span>
+                        </Chip>
+                    )}
                     <span
                         aria-hidden="true"
                         className="h-5 w-px shrink-0 bg-border"
@@ -424,6 +462,7 @@ export default function PhotoGalleryPage({
                         {selectedNames.length > 0 && (
                             <> com {namesLabel(selectedNames.map(firstName))}</>
                         )}
+                        {untagged && <> sem criança marcada</>}
                         {groupName && <> em {groupName}</>}
                         {filtering && (
                             <button

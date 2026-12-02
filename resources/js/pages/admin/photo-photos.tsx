@@ -128,6 +128,7 @@ export default function PhotoPhotos({
     filter,
     groups,
     noGroupCount,
+    untaggedCount,
     totalCount,
 }: {
     shell: GalleryShellData;
@@ -136,6 +137,7 @@ export default function PhotoPhotos({
     filter: string;
     groups: Group[];
     noGroupCount: number;
+    untaggedCount: number;
     totalCount: number;
 }) {
     const base = `/painel/fotos/${shell.event.id}/galeria`;
@@ -211,6 +213,17 @@ export default function PhotoPhotos({
                                     Sem turma
                                     <span className="tabular-nums opacity-70">
                                         {noGroupCount}
+                                    </span>
+                                </Chip>
+                            )}
+                            {untaggedCount > 0 && (
+                                <Chip
+                                    href={`${base}?turma=ninguem`}
+                                    active={filter === 'ninguem'}
+                                >
+                                    Sem criança marcada
+                                    <span className="tabular-nums opacity-70">
+                                        {untaggedCount}
                                     </span>
                                 </Chip>
                             )}
