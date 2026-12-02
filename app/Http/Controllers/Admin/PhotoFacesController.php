@@ -55,15 +55,22 @@ class PhotoFacesController extends Controller
         $gallery = $event->photoGallery ?? abort(404);
         abort_unless($person->photo_gallery_id === $gallery->id, 404);
 
+        // Rosto dela em cada foto: a região guardada na marcação ou, na marcada à mão, o rosto reconhecido.
+        $faceBoxes = PhotoFace::where('photo_person_id', $person->id)
+            ->where('status', '!=', PhotoFace::REJECTED)
+            ->get(['photo_id', 'box'])
+            ->mapWithKeys(fn (PhotoFace $f): array => [$f->photo_id => $f->box]);
+
         $tagged = $person->photos()->orderBy('position')->get()
-            ->map(function (Photo $p): array {
-                /** @var object{source: ?string, score: ?float} $pivot */
+            ->map(function (Photo $p) use ($faceBoxes): array {
+                /** @var object{source: ?string, score: ?float, region: ?string} $pivot */
                 $pivot = $p->getRelation('pivot');
 
                 return [
                     ...self::photoRow($p),
                     'source' => $pivot->source ?? 'xmp',
                     'score' => $pivot->score !== null ? round((float) $pivot->score, 2) : null,
+                    'box' => self::regionBox($pivot->region) ?? $faceBoxes->get($p->id),
                 ];
             })->values();
         $taggedIds = $tagged->pluck('id')->all();
@@ -194,6 +201,24 @@ class PhotoFacesController extends Controller
         PhotoFace::whereIn('id', $faces->pluck('id'))->update(['status' => PhotoFace::IGNORED, 'cluster' => null]);
 
         return back()->with('status', 'Grupo ignorado.');
+    }
+
+    /**
+     * Região da marcação (centro e tamanho, em frações) como retângulo [x, y, w, h].
+     *
+     * @return array{0: float, 1: float, 2: float, 3: float}|null
+     */
+    private static function regionBox(?string $region): ?array
+    {
+        $r = $region !== null ? json_decode($region, true) : null;
+        if (! is_array($r) || ! isset($r['x'], $r['y'], $r['w'], $r['h'])) {
+            return null;
+        }
+
+        $w = (float) $r['w'];
+        $h = (float) $r['h'];
+
+        return $w > 0 && $h > 0 ? [(float) $r['x'] - $w / 2, (float) $r['y'] - $h / 2, $w, $h] : null;
     }
 
     /** @return array{id: int, filename: string, width: int, height: int, thumb: string, preview: string} */
