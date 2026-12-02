@@ -141,7 +141,8 @@ class PhotoGalleryAccessTest extends TestCase
             ->has('photos', 1)
             ->has('people', 1));
 
-        $this->get("/fotos/midia/{$this->photo->id}/thumb")->assertOk()->assertHeader('Cache-Control', 'max-age=86400, private');
+        $thumb = $this->get("/fotos/midia/{$this->photo->id}/thumb")->assertOk()->assertHeader('Cache-Control', 'no-cache, private');
+        $this->get("/fotos/midia/{$this->photo->id}/thumb", ['If-None-Match' => $thumb->headers->get('ETag')])->assertStatus(304);
         $this->get("/fotos/midia/{$this->photo->id}/preview")->assertOk();
         $this->get("/fotos/midia/rosto/{$this->person->id}")->assertOk();
 
