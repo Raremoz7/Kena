@@ -456,6 +456,18 @@ class PhotoGalleryController extends Controller
         return back()->with('status', $data['hidden'] ? 'Pessoa escondida do filtro por rosto.' : 'Pessoa de volta ao filtro por rosto.');
     }
 
+    /** Liga ou desliga a venda das fotos sem criança marcada ("Outras fotos"). */
+    public function hideUntagged(Request $request, Event $event): RedirectResponse
+    {
+        $data = $request->validate(['hidden' => ['required', 'boolean']]);
+
+        $this->galleryOf($event)->update(['hide_untagged' => $data['hidden']]);
+
+        return back()->with('status', $data['hidden']
+            ? 'Fotos sem criança marcada ocultas da galeria.'
+            : 'Fotos sem criança marcada de volta à galeria.');
+    }
+
     public function photos(Request $request, Event $event, DriveClient $drive): Response
     {
         $gallery = $this->galleryOf($event);
@@ -503,6 +515,7 @@ class PhotoGalleryController extends Controller
             ])->values(),
             'noGroupCount' => (int) ($groupCounts[''] ?? 0),
             'untaggedCount' => $untaggedCount,
+            'hideUntagged' => (bool) $gallery->hide_untagged,
             'totalCount' => (int) $groupCounts->sum(),
         ]);
     }

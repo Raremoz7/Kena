@@ -129,6 +129,7 @@ export default function PhotoPhotos({
     groups,
     noGroupCount,
     untaggedCount,
+    hideUntagged,
     totalCount,
 }: {
     shell: GalleryShellData;
@@ -138,10 +139,28 @@ export default function PhotoPhotos({
     groups: Group[];
     noGroupCount: number;
     untaggedCount: number;
+    hideUntagged: boolean;
     totalCount: number;
 }) {
     const base = `/painel/fotos/${shell.event.id}/galeria`;
     const running = isRunning(drive);
+    const [savingHidden, setSavingHidden] = useState(false);
+    const untaggedLabel =
+        untaggedCount === 1
+            ? '1 foto sem criança marcada:'
+            : `${untaggedCount} fotos sem criança marcada:`;
+
+    function toggleUntagged() {
+        router.put(
+            `/painel/fotos/${shell.event.id}/outras-fotos`,
+            { hidden: !hideUntagged },
+            {
+                preserveScroll: true,
+                onStart: () => setSavingHidden(true),
+                onFinish: () => setSavingHidden(false),
+            },
+        );
+    }
 
     // Enquanto a fila importa, recarrega a página (mesmo depois que as
     // primeiras fotos chegam): a lista cresce até a importação terminar.
@@ -228,6 +247,39 @@ export default function PhotoPhotos({
                                 </Chip>
                             )}
                         </div>
+
+                        {untaggedCount > 0 && (
+                            <div
+                                className={cn(
+                                    'mb-5 flex flex-col gap-3 rounded-card border px-4 py-3 sm:flex-row sm:items-center sm:justify-between',
+                                    hideUntagged
+                                        ? 'border-warning bg-warning/10'
+                                        : 'border-border bg-surface',
+                                )}
+                            >
+                                <p className="flex items-start gap-2 font-body text-sm text-foreground">
+                                    <Icon
+                                        name={hideUntagged ? 'alert' : 'eye'}
+                                        size={18}
+                                        className="mt-0.5 shrink-0"
+                                    />
+                                    {hideUntagged
+                                        ? `${untaggedLabel} fora da galeria e da venda.`
+                                        : `${untaggedLabel} em "Outras fotos" na galeria, à venda.`}
+                                </p>
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={toggleUntagged}
+                                    disabled={savingHidden}
+                                    className="w-full shrink-0 sm:w-auto"
+                                >
+                                    {hideUntagged
+                                        ? 'Mostrar na galeria'
+                                        : 'Ocultar da galeria'}
+                                </Button>
+                            </div>
+                        )}
 
                         {photos.data.length === 0 ? (
                             <p className="py-10 text-center font-body text-sm text-muted-foreground">

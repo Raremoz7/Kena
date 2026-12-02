@@ -43,7 +43,7 @@ class PhotoOrderService
         $ids = array_values(array_unique(array_map('intval', $photoIds)));
         sort($ids);
 
-        $photos = $gallery->photos()->whereIn('id', $ids)->get(['id', 'filename']);
+        $photos = $gallery->photosForSale()->whereIn('id', $ids)->get(['id', 'filename']);
         if ($ids === [] || $photos->count() !== count($ids)) {
             throw ValidationException::withMessages([
                 'photos' => 'Algumas fotos do carrinho não estão mais nesta galeria. Confira a seleção e tente de novo.',

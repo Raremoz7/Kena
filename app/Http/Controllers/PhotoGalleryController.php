@@ -44,12 +44,12 @@ class PhotoGalleryController extends Controller
 
                 return [
                     'event' => CatalogPresenter::listItem($g->event),
-                    'photoCount' => $g->photos_count,
+                    'photoCount' => $g->hide_untagged ? $g->photosForSale()->count() : $g->photos_count,
                     'peopleCount' => $g->people_count,
                     'locked' => ! $unlocked,
                     // Sem acesso a capa é o banner do evento: prévia de foto expõe criança.
                     'covers' => $unlocked
-                        ? $g->photos()->limit(3)->pluck('id')->map(fn ($id) => self::photoUrl($id, 'thumb'))->all()
+                        ? $g->photosForSale()->limit(3)->pluck('id')->map(fn ($id) => self::photoUrl($id, 'thumb'))->all()
                         : [],
                     'tiers' => self::tiers($g),
                 ];
@@ -71,7 +71,7 @@ class PhotoGalleryController extends Controller
             return $this->locked($request, $gallery);
         }
 
-        $photos = $gallery->photos()->with('people:id,hidden')->get();
+        $photos = $gallery->photosForSale()->with('people:id,hidden')->get();
 
         // Pessoa escondida (ex.: a organizadora) não conta: a foto em que só ela
         // aparece entra em "Outras fotos", junto com as de detalhe (pés, palco).
