@@ -20,15 +20,36 @@ interface PhotoRow {
     preview: string;
 }
 
+type Box = [number, number, number, number];
+
 type Tagged = PhotoRow & {
     source: 'xmp' | 'auto' | 'manual';
     score: number | null;
+    box: Box | null;
 };
+
+/** Retângulo do rosto sobre a foto (frações x, y, largura, altura). */
+function FaceBox({ box }: { box: Box }) {
+    const [x, y, w, h] = box;
+
+    return (
+        <span
+            aria-hidden="true"
+            className="pointer-events-none absolute rounded-sm border-2 border-accent shadow-[0_0_0_1px_rgb(0_0_0/0.35)]"
+            style={{
+                left: `${x * 100}%`,
+                top: `${y * 100}%`,
+                width: `${w * 100}%`,
+                height: `${h * 100}%`,
+            }}
+        />
+    );
+}
 
 type Suggestion = PhotoRow & {
     faceId: number;
     score: number;
-    box: [number, number, number, number];
+    box: Box;
 };
 
 interface Person {
@@ -54,7 +75,6 @@ function SuggestionCard({
     onOpen: () => void;
 }) {
     const [busy, setBusy] = useState(false);
-    const [x, y, w, h] = item.box;
 
     function decide(kind: 'confirmar' | 'recusar') {
         router.post(
@@ -83,16 +103,7 @@ function SuggestionCard({
                     loading="lazy"
                     className="size-full object-contain"
                 />
-                <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute rounded-sm border-2 border-accent"
-                    style={{
-                        left: `${x * 100}%`,
-                        top: `${y * 100}%`,
-                        width: `${w * 100}%`,
-                        height: `${h * 100}%`,
-                    }}
-                />
+                <FaceBox box={item.box} />
             </button>
             <div className="flex gap-2 px-2.5 py-2">
                 <Button
@@ -143,14 +154,16 @@ function TaggedCard({
                 type="button"
                 onClick={onOpen}
                 aria-label={`Ver ${item.filename} em tela cheia`}
-                className="block aspect-[4/3] w-full cursor-zoom-in bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="relative block w-full cursor-zoom-in bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                style={{ aspectRatio: `${item.width} / ${item.height}` }}
             >
                 <img
                     src={item.thumb}
                     alt={item.filename}
                     loading="lazy"
-                    className="size-full object-cover"
+                    className="size-full object-contain"
                 />
+                {item.box && <FaceBox box={item.box} />}
             </button>
             <div className="flex items-center justify-between gap-2 px-2.5 py-2">
                 <span className="rounded-badge bg-surface-2 px-1.5 py-0.5 font-body text-[11px] text-muted-foreground">
@@ -322,6 +335,7 @@ export default function PhotoPerson({
                   id: t.id,
                   src: t.preview,
                   caption: t.filename,
+                  box: t.box ?? undefined,
               }));
 
     return (
