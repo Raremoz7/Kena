@@ -11,6 +11,7 @@ use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
 use App\Services\Photos\Faces\FaceDetector;
 use App\Services\Photos\Faces\FaceGroupNamer;
+use App\Support\PhotoImageUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -100,7 +101,7 @@ class PhotoFacesController extends Controller
             'person' => [
                 'id' => $person->id,
                 'name' => $person->name,
-                'face' => $person->face_path ? route('photos.face', $person, false) : null,
+                'face' => $person->face_path ? PhotoImageUrl::face($person) : null,
                 'hidden' => (bool) $person->hidden,
                 'hasReference' => filled($person->reference_embedding),
             ],
@@ -229,8 +230,8 @@ class PhotoFacesController extends Controller
             'filename' => $p->filename,
             'width' => $p->width,
             'height' => $p->height,
-            'thumb' => route('photos.image', ['photo' => $p->id, 'variant' => 'thumb'], false),
-            'preview' => route('photos.image', ['photo' => $p->id, 'variant' => 'preview'], false),
+            'thumb' => PhotoImageUrl::photo($p->id, 'thumb'),
+            'preview' => PhotoImageUrl::photo($p->id, 'preview'),
         ];
     }
 

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Photos\PhotoOrderService;
 use App\Services\Photos\PhotoOriginal;
 use App\Services\Photos\PhotoOriginalStore;
+use App\Support\PhotoImageUrl;
 use App\Support\Presenters\CatalogPresenter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -69,7 +70,7 @@ class MyPhotosController extends Controller
                     'zipUrl' => route('photos.mine.zip', $galleryId),
                     'photos' => $photos->map(fn (OrderPhoto $item): array => [
                         'id' => $item->photo->id,
-                        'thumb' => route('photos.image', ['photo' => $item->photo->id, 'variant' => 'thumb'], false),
+                        'thumb' => PhotoImageUrl::photo($item->photo->id, 'thumb'),
                         'filename' => $item->filename,
                         'width' => $item->photo->width,
                         'height' => $item->photo->height,

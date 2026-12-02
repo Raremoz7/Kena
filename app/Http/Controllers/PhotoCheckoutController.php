@@ -19,6 +19,7 @@ use App\Services\Photos\PhotoOrderService;
 use App\Support\AccountNotice;
 use App\Support\MercadoPagoSettings;
 use App\Support\Money;
+use App\Support\PhotoImageUrl;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -118,7 +119,7 @@ class PhotoCheckoutController extends Controller
                 'galleryUrl' => $event !== null ? route('photos.show', $event->slug) : route('photos.index'),
                 'photos' => $order->photoItems->map(fn (OrderPhoto $item): array => [
                     'id' => (int) $item->photo_id,
-                    'thumb' => $item->photo !== null ? route('photos.image', ['photo' => $item->photo_id, 'variant' => 'thumb'], false) : null,
+                    'thumb' => $item->photo !== null ? PhotoImageUrl::photo($item->photo_id, 'thumb') : null,
                     'filename' => $item->filename,
                 ])->values(),
                 'unitPrice' => Money::toReais((int) ($order->photoItems->first()->unit_price_cents ?? 0)),

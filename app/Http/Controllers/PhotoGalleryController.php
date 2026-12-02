@@ -10,6 +10,7 @@ use App\Models\PhotoPrivacyRequest;
 use App\Services\Photos\PhotoGalleryAccess;
 use App\Services\Photos\PhotoOrderService;
 use App\Support\Money;
+use App\Support\PhotoImageUrl;
 use App\Support\Presenters\CatalogPresenter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -109,7 +110,7 @@ class PhotoGalleryController extends Controller
                 ->map(fn (PhotoPerson $p): array => [
                     'id' => $p->id,
                     'name' => $p->name,
-                    'face' => $p->face_path ? route('photos.face', $p, false) : null,
+                    'face' => $p->face_path ? PhotoImageUrl::face($p) : null,
                     'count' => $counts[$p->id] ?? 0,
                 ])
                 ->filter(fn (array $p): bool => $p['count'] > 0)
@@ -219,6 +220,6 @@ class PhotoGalleryController extends Controller
     /** Caminho relativo: funciona em qualquer porta/host sem depender do APP_URL. */
     private static function photoUrl(int $id, string $variant): string
     {
-        return route('photos.image', ['photo' => $id, 'variant' => $variant], false);
+        return PhotoImageUrl::photo($id, $variant);
     }
 }
