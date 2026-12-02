@@ -10,6 +10,7 @@ use App\Models\PhotoPerson;
 use App\Models\User;
 use App\Support\PhotoPriceTiers;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\Feature\Kena\Concerns\MakesKenaData;
 use Tests\TestCase;
 
@@ -242,6 +243,25 @@ class PhotoGalleryAdminTest extends TestCase
         $this->actingAs($organizer, 'painel')->post(route('admin.photos.unpublish', $event))->assertRedirect();
         $this->assertSame('draft', $gallery->fresh()->status);
         $this->get('/fotos/'.$event->slug)->assertNotFound();
+    }
+
+    public function test_publishing_sends_no_email_and_the_notice_can_be_previewed(): void
+    {
+        Mail::fake();
+        $gallery = $this->gallery();
+        $this->photo($gallery);
+        $event = $gallery->event;
+        $this->actingAs($this->organizer(), 'painel');
+
+        $this->post(route('admin.photos.publish', $event))->assertRedirect();
+        Mail::assertNothingOutgoing();
+
+        $this->get(route('admin.photos.notify-preview', $event))
+            ->assertOk()
+            ->assertSee($event->title)
+            ->assertSee('Maria');
+        Mail::assertNothingOutgoing();
+        $this->assertNull($gallery->fresh()->buyers_notified_at);
     }
 
     // --- Pessoas -------------------------------------------------------------------
