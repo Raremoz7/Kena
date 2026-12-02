@@ -167,7 +167,7 @@ class PhotoFacesController extends Controller
         return back()->with('status', 'Sugestão descartada.');
     }
 
-    /** @return array{id: int, filename: string, width: int, height: int, thumb: string} */
+    /** @return array{id: int, filename: string, width: int, height: int, thumb: string, preview: string} */
     private static function photoRow(Photo $p): array
     {
         return [
@@ -176,6 +176,7 @@ class PhotoFacesController extends Controller
             'width' => $p->width,
             'height' => $p->height,
             'thumb' => route('photos.image', ['photo' => $p->id, 'variant' => 'thumb'], false),
+            'preview' => route('photos.image', ['photo' => $p->id, 'variant' => 'preview'], false),
         ];
     }
 
