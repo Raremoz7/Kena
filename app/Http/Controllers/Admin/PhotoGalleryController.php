@@ -11,6 +11,7 @@ use App\Models\Photo;
 use App\Models\PhotoFace;
 use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
+use App\Models\User;
 use App\Services\Photos\Drive\DriveClient;
 use App\Services\Photos\Drive\DriveFolderSource;
 use App\Services\Photos\Faces\FaceDetector;
@@ -22,6 +23,7 @@ use App\Support\PhotoPriceTiers;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
@@ -292,6 +294,15 @@ class PhotoGalleryController extends Controller
         return back()->with('status', $sent === 1
             ? 'Aviso enviado para 1 pessoa.'
             : "Aviso enviado para {$sent} pessoas.");
+    }
+
+    /** Prévia do e-mail de aviso, como o comprador vai receber. Não envia nada. */
+    public function notifyPreview(Event $event): HttpResponse
+    {
+        $gallery = $this->galleryOf($event);
+        $sample = new User(['name' => 'Maria Exemplo', 'email' => 'maria@exemplo.com']);
+
+        return response((new PhotoGalleryPublishedMail($gallery, $sample, preview: true))->render());
     }
 
     public function unpublish(Event $event): RedirectResponse

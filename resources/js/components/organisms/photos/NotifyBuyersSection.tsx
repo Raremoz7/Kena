@@ -55,14 +55,28 @@ export function NotifyBuyersSection({ notify, eventId }: Props) {
                     Avisar quem comprou ingresso
                 </h2>
                 <p className="mt-1 font-body text-sm text-muted-foreground">
-                    Um e-mail com prévias das fotos, o preço e o botão para abrir
-                    a galeria. Sai uma vez só.
+                    Um e-mail com prévias das fotos, o preço e o botão para
+                    abrir a galeria. Sai uma vez só e nunca sozinho: publicar a
+                    galeria não envia nada.
                 </p>
+                <a
+                    href={`/painel/fotos/${eventId}/avisar-compradores/previa`}
+                    target="_blank"
+                    rel="noopener"
+                    className="mt-2 inline-flex items-center gap-1.5 font-body text-sm font-semibold text-accent underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                >
+                    <Icon name="eye" size={16} />
+                    Ver prévia do e-mail
+                </a>
             </div>
 
             {notify.sentAt ? (
                 <p className="flex items-center gap-2 rounded-card border border-border bg-bg px-4 py-3 font-body text-sm text-foreground">
-                    <Icon name="check" size={18} className="shrink-0 text-accent" />
+                    <Icon
+                        name="check"
+                        size={18}
+                        className="shrink-0 text-accent"
+                    />
                     Enviado para {people(notify.sentCount ?? 0)} em{' '}
                     {sentDate(notify.sentAt)}.
                 </p>

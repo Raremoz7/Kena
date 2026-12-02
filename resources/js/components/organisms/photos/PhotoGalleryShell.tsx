@@ -33,9 +33,9 @@ export function PhotoGalleryShell({
     width?: 'full' | 'medium';
     children: ReactNode;
 }) {
-    const [confirming, setConfirming] = useState<'publish' | 'unpublish' | null>(
-        null,
-    );
+    const [confirming, setConfirming] = useState<
+        'publish' | 'unpublish' | null
+    >(null);
     const [busy, setBusy] = useState(false);
     const { errors } = usePage().props as { errors?: Record<string, string> };
     const base = `/painel/fotos/${shell.event.id}`;
@@ -145,7 +145,9 @@ export function PhotoGalleryShell({
                             <Link
                                 key={t.key}
                                 href={t.href}
-                                aria-current={t.key === tab ? 'page' : undefined}
+                                aria-current={
+                                    t.key === tab ? 'page' : undefined
+                                }
                                 className={cn(
                                     'inline-flex min-h-11 items-center gap-2 border-b-2 px-3 font-body text-sm whitespace-nowrap transition-colors',
                                     t.key === tab
@@ -178,7 +180,7 @@ export function PhotoGalleryShell({
                 }
                 description={
                     confirming === 'publish'
-                        ? `As ${shell.photoCount} fotos ficam à venda em /fotos para qualquer visitante.`
+                        ? `As ${shell.photoCount} fotos ficam à venda em /fotos para qualquer visitante. Ninguém recebe e-mail: o aviso aos compradores é um botão separado em Ajustes.`
                         : 'A galeria some de /fotos e ninguém consegue abrir o link até você publicar de novo. As fotos continuam guardadas.'
                 }
                 confirmLabel={
