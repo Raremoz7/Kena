@@ -188,6 +188,7 @@ class PhotoFaceRecognitionTest extends TestCase
                 ->where('person.name', 'Ana')
                 ->has('tagged', 1)
                 ->where('tagged.0.source', 'auto')
+                ->has('tagged.0.box', 4)
                 ->has('suggestions', 1)
                 ->where('suggestions.0.id', $p2->id)
                 ->has('others.data', 2));
