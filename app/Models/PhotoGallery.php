@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $event_id
  * @property string $status
+ * @property bool $hide_untagged
  * @property string|null $description
  * @property string|null $copyright_holder
  * @property string $access_code
@@ -102,6 +103,7 @@ class PhotoGallery extends Model
     {
         return [
             'price_tiers' => 'array',
+            'hide_untagged' => 'boolean',
             'published_at' => 'datetime',
             'import_report' => 'array',
             'import_finished_at' => 'datetime',
@@ -122,6 +124,22 @@ class PhotoGallery extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(Photo::class)->orderBy('position');
+    }
+
+    /**
+     * Fotos à venda na galeria pública. Com "Outras fotos" ocultas, só entram
+     * as que têm alguma criança marcada (pessoa escondida do filtro não conta).
+     *
+     * @return HasMany<Photo, $this>
+     */
+    public function photosForSale(): HasMany
+    {
+        $query = $this->photos();
+        if ($this->hide_untagged) {
+            $query->whereHas('people', fn ($p) => $p->where('hidden', false));
+        }
+
+        return $query;
     }
 
     /** @return HasMany<PhotoGroup, $this> */

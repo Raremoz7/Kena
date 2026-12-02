@@ -224,6 +224,39 @@ class PhotoGalleryAccessTest extends TestCase
                 ->where('photos.2.people', []));
     }
 
+    public function test_hidden_other_photos_leave_the_gallery_and_the_sale(): void
+    {
+        $user = $this->buyerOfEvent();
+        $feet = Photo::create([
+            'photo_gallery_id' => $this->gallery->id, 'filename' => 'pes.jpg', 'preview_path' => 'p', 'thumb_path' => 't',
+            'width' => 100, 'height' => 80, 'position' => 2,
+        ]);
+        $this->gallery->update(['hide_untagged' => true]);
+
+        $this->actingAs($user)->get("/fotos/{$this->slug}")
+            ->assertInertia(fn (AssertableInertia $p) => $p
+                ->has('photos', 1)
+                ->where('photos.0.id', $this->photo->id)
+                ->where('untaggedCount', 0));
+
+        $this->actingAs($user)->post(route('photos.checkout.start', $this->slug), ['photos' => [$feet->id]])
+            ->assertSessionHasErrors('photos');
+        $this->assertSame(0, Order::query()->whereNotNull('photo_gallery_id')->count());
+    }
+
+    public function test_panel_toggles_other_photos(): void
+    {
+        $admin = PanelUser::factory()->create();
+        $this->actingAs($admin, 'painel')
+            ->put("/painel/fotos/{$this->gallery->event_id}/outras-fotos", ['hidden' => true])
+            ->assertRedirect();
+        $this->assertTrue($this->gallery->fresh()->hide_untagged);
+
+        $this->actingAs($admin, 'painel')
+            ->put("/painel/fotos/{$this->gallery->event_id}/outras-fotos", ['hidden' => false]);
+        $this->assertFalse($this->gallery->fresh()->hide_untagged);
+    }
+
     public function test_refunded_or_other_event_orders_do_not_count(): void
     {
         $refunded = $this->buyerOfEvent(Order::STATUS_REFUNDED);
