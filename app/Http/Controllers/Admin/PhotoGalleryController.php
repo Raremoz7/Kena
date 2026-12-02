@@ -416,8 +416,14 @@ class PhotoGalleryController extends Controller
 
         $filter = (string) $request->query('turma', '');
 
+        // Fotos sem criança marcada (pés, palco): quem está escondido do filtro não conta.
+        $untagged = fn ($q) => $q->whereDoesntHave('people', fn ($p) => $p->where('hidden', false));
+        $untaggedCount = $untagged($gallery->photos())->count();
+
         $query = $gallery->photos()->with(['group:id,name', 'people:id,name']);
-        if ($filter === 'sem') {
+        if ($filter === 'ninguem') {
+            $untagged($query);
+        } elseif ($filter === 'sem') {
             $query->whereNull('photo_group_id');
         } elseif (ctype_digit($filter)) {
             $query->where('photo_group_id', (int) $filter);
@@ -446,6 +452,7 @@ class PhotoGalleryController extends Controller
                 'count' => (int) ($groupCounts[$g->id] ?? 0),
             ])->values(),
             'noGroupCount' => (int) ($groupCounts[''] ?? 0),
+            'untaggedCount' => $untaggedCount,
             'totalCount' => (int) $groupCounts->sum(),
         ]);
     }

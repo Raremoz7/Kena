@@ -70,12 +70,21 @@ class PhotoGalleryController extends Controller
             return $this->locked($request, $gallery);
         }
 
-        $photos = $gallery->photos()->with('people:id')->get();
+        $photos = $gallery->photos()->with('people:id,hidden')->get();
 
+        // Pessoa escondida (ex.: a organizadora) não conta: a foto em que só ela
+        // aparece entra em "Outras fotos", junto com as de detalhe (pés, palco).
+        $visiblePeople = [];
         $counts = [];
+        $untagged = 0;
         foreach ($photos as $photo) {
-            foreach ($photo->people as $person) {
-                $counts[$person->id] = ($counts[$person->id] ?? 0) + 1;
+            $ids = $photo->people->reject(fn (PhotoPerson $p): bool => (bool) $p->hidden)->pluck('id')->values()->all();
+            $visiblePeople[$photo->id] = $ids;
+            if ($ids === []) {
+                $untagged++;
+            }
+            foreach ($ids as $id) {
+                $counts[$id] = ($counts[$id] ?? 0) + 1;
             }
         }
         $groupCounts = $photos->countBy('photo_group_id');
@@ -112,8 +121,9 @@ class PhotoGalleryController extends Controller
                 'width' => $p->width,
                 'height' => $p->height,
                 'group' => $p->photo_group_id,
-                'people' => $p->people->pluck('id'),
+                'people' => $visiblePeople[$p->id] ?? [],
             ]),
+            'untaggedCount' => $untagged,
             'purchaseUrl' => route('photos.checkout.start', $slug),
             'emailCodeUrl' => route('email-code.send'),
             'ownedIds' => $user !== null

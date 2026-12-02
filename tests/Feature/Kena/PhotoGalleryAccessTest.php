@@ -199,6 +199,29 @@ class PhotoGalleryAccessTest extends TestCase
         $this->actingAs($user)->get("/fotos/midia/{$this->photo->id}/thumb")->assertOk();
     }
 
+    public function test_hidden_people_and_untagged_photos_go_to_other_photos(): void
+    {
+        $user = $this->buyerOfEvent();
+        $organizer = $this->gallery->people()->create(['name' => 'Vitória', 'face_path' => 'x.webp', 'hidden' => true]);
+        $make = fn (string $name, int $pos) => Photo::create([
+            'photo_gallery_id' => $this->gallery->id, 'filename' => $name, 'preview_path' => 'p', 'thumb_path' => 't',
+            'width' => 100, 'height' => 80, 'position' => $pos,
+        ]);
+        $feet = $make('pes.jpg', 2);
+        $onlyOrganizer = $make('vitoria.jpg', 3);
+        $onlyOrganizer->people()->attach($organizer->id);
+        $this->photo->people()->attach($organizer->id); // Alice e a organizadora
+
+        $this->actingAs($user)->get("/fotos/{$this->slug}")
+            ->assertInertia(fn (AssertableInertia $p) => $p
+                ->where('untaggedCount', 2)
+                ->has('people', 1)
+                ->where('people.0.name', 'Alice Moura')
+                ->where('photos.0.people', [$this->person->id])
+                ->where('photos.1.people', [])
+                ->where('photos.2.people', []));
+    }
+
     public function test_refunded_or_other_event_orders_do_not_count(): void
     {
         $refunded = $this->buyerOfEvent(Order::STATUS_REFUNDED);
