@@ -158,6 +158,7 @@ export default function PhotoPeople({
                         <UnknownFaceGroups
                             groups={unknownGroups}
                             eventId={shell.event.id}
+                            names={people.map((p) => p.name)}
                         />
                     </>
                 ) : (
@@ -269,6 +270,7 @@ export default function PhotoPeople({
                         <UnknownFaceGroups
                             groups={unknownGroups}
                             eventId={shell.event.id}
+                            names={people.map((p) => p.name)}
                         />
 
                         {visible.length === 0 && (

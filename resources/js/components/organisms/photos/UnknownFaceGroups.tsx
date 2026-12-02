@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import { Button } from '@/components/atoms/Button';
 import { Icon } from '@/components/atoms/Icon';
 import { Input } from '@/components/atoms/Input';
+import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
 import { PhotoViewer } from '@/components/organisms/photos/PhotoViewer';
 import type { ViewerPhoto } from '@/components/organisms/photos/PhotoViewer';
 
@@ -36,19 +37,24 @@ function faceStyle(cover: UnknownGroupPhoto) {
     };
 }
 
+const NAMES_LIST_ID = 'pessoas-identificadas';
+
 function GroupCard({
     group,
     eventId,
+    names,
     onOpenPhoto,
 }: {
     group: UnknownGroup;
     eventId: number;
+    names: string[];
     onOpenPhoto: (index: number) => void;
 }) {
     const [name, setName] = useState('');
     const [error, setError] = useState<string | undefined>();
     const [naming, setNaming] = useState(false);
     const [ignoring, setIgnoring] = useState(false);
+    const [mergeInto, setMergeInto] = useState<string | null>(null);
 
     const cover = group.photos[0];
     const thumbs = group.photos.slice(0, 4);
@@ -56,10 +62,26 @@ function GroupCard({
     function submitName(e: FormEvent) {
         e.preventDefault();
 
-        if (name.trim() === '') {
+        const typed = name.trim().toLowerCase();
+
+        if (typed === '') {
             return;
         }
 
+        // O servidor junta com quem já tem esse nome: confirma antes.
+        const existing = names.find((n) => n.trim().toLowerCase() === typed);
+
+        if (existing) {
+            setMergeInto(existing);
+
+            return;
+        }
+
+        save();
+    }
+
+    function save() {
+        setMergeInto(null);
         setError(undefined);
         router.post(
             `/painel/fotos/${eventId}/desconhecidos/${group.cluster}/nomear`,
@@ -138,6 +160,8 @@ function GroupCard({
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Nome da pessoa"
                     aria-label="Nome da pessoa"
+                    list={NAMES_LIST_ID}
+                    autoComplete="off"
                     required
                     maxLength={120}
                 />
@@ -145,6 +169,15 @@ function GroupCard({
                     {naming ? 'Salvando…' : 'Salvar'}
                 </Button>
             </form>
+
+            <ConfirmDialog
+                open={mergeInto !== null}
+                onOpenChange={(open) => !open && setMergeInto(null)}
+                title={`Juntar com ${mergeInto ?? ''}?`}
+                description={`Já existe ${mergeInto ?? ''} na lista. ${group.photoCount === 1 ? 'A foto deste grupo vai' : `As ${group.photoCount} fotos deste grupo vão`} para essa pessoa.`}
+                confirmLabel="Juntar"
+                onConfirm={save}
+            />
 
             {error && <p className="font-body text-xs text-danger">{error}</p>}
 
@@ -167,9 +200,12 @@ function GroupCard({
 export function UnknownFaceGroups({
     groups,
     eventId,
+    names,
 }: {
     groups: UnknownGroup[];
     eventId: number;
+    /** Nomes já identificados: sugestões ao digitar e aviso de junção. */
+    names: string[];
 }) {
     const [viewer, setViewer] = useState<{
         cluster: number;
@@ -210,12 +246,19 @@ export function UnknownFaceGroups({
                         key={group.cluster}
                         group={group}
                         eventId={eventId}
+                        names={names}
                         onOpenPhoto={(index) =>
                             setViewer({ cluster: group.cluster, index })
                         }
                     />
                 ))}
             </ul>
+
+            <datalist id={NAMES_LIST_ID}>
+                {names.map((n) => (
+                    <option key={n} value={n} />
+                ))}
+            </datalist>
 
             <PhotoViewer
                 photos={viewerPhotos}
