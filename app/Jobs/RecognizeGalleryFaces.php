@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\PhotoGallery;
 use App\Services\Photos\Drive\DriveException;
+use App\Services\Photos\Faces\FaceClusterer;
 use App\Services\Photos\Faces\FaceDetector;
 use App\Services\Photos\Faces\FaceDetectorException;
 use App\Services\Photos\Faces\FaceMatcher;
@@ -41,7 +42,7 @@ class RecognizeGalleryFaces implements ShouldBeUnique, ShouldQueue
         return (string) $this->galleryId;
     }
 
-    public function handle(FaceDetector $detector, FaceReferenceImporter $references, FaceScanner $scanner, FaceMatcher $matcher): void
+    public function handle(FaceDetector $detector, FaceReferenceImporter $references, FaceScanner $scanner, FaceMatcher $matcher, FaceClusterer $clusterer): void
     {
         $gallery = PhotoGallery::find($this->galleryId);
         if ($gallery === null) {
@@ -76,6 +77,7 @@ class RecognizeGalleryFaces implements ShouldBeUnique, ShouldQueue
 
             $save('comparando', 0, null);
             $match = $matcher->match($gallery);
+            $unknownGroups = $clusterer->cluster($gallery);
 
             $gallery->update([
                 'faces_status' => 'done',
@@ -88,6 +90,7 @@ class RecognizeGalleryFaces implements ShouldBeUnique, ShouldQueue
                     'scanned' => $scan['scanned'],
                     'scanFailed' => $scan['failed'],
                     ...$match,
+                    'unknownGroups' => $unknownGroups,
                 ],
             ]);
         } catch (FaceDetectorException|DriveException|InvalidArgumentException $e) {

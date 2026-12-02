@@ -90,6 +90,11 @@ return [
             'auto_threshold' => (float) env('KENA_FACES_AUTO', 0.45),
             'auto_margin' => (float) env('KENA_FACES_MARGIN', 0.10),
             'suggest_threshold' => (float) env('KENA_FACES_SUGGEST', 0.32),
+            // Rostos sem criança da lista: semelhança para cair no mesmo grupo, largura mínima
+            // do rosto (fração da foto, corta a plateia ao fundo) e fotos mínimas por grupo.
+            'cluster_threshold' => (float) env('KENA_FACES_CLUSTER', 0.5),
+            'cluster_min_width' => (float) env('KENA_FACES_CLUSTER_MIN_WIDTH', 0.02),
+            'cluster_min_photos' => (int) env('KENA_FACES_CLUSTER_MIN_PHOTOS', 2),
         ],
     ],
 

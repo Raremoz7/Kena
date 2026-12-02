@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $photo_person_id
  * @property float|null $score
  * @property string|null $status
+ * @property int|null $cluster
  */
 class PhotoFace extends Model
 {
@@ -28,6 +29,12 @@ class PhotoFace extends Model
     public const SUGGESTED = 'suggested';
 
     public const REJECTED = 'rejected';
+
+    /** Rosto desconhecido que a equipe mandou ignorar (plateia, figurante). */
+    public const IGNORED = 'ignored';
+
+    /** Rosto que a equipe nomeou a partir de um grupo: o reconhecimento não mexe mais. */
+    public const CONFIRMED = 'confirmed';
 
     protected $guarded = [];
 

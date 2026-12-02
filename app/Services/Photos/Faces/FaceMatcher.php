@@ -37,7 +37,7 @@ final class FaceMatcher
 
         $photoIds = $gallery->photos()->pluck('id');
         $faces = PhotoFace::whereIn('photo_id', $photoIds)
-            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', PhotoFace::REJECTED))
+            ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', [PhotoFace::REJECTED, PhotoFace::IGNORED, PhotoFace::CONFIRMED]))
             ->get(['id', 'photo_id', 'box', 'embedding']);
 
         // Decide cada rosto.
