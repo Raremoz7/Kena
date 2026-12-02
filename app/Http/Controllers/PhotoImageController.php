@@ -16,9 +16,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class PhotoImageController extends Controller
 {
-    /** Navegador guarda um dia: a grade não rebaixa tudo a cada visita. */
-    private const MAX_AGE = 86400;
-
     public function photo(Request $request, PhotoGalleryAccess $access, Photo $photo, string $variant): Response
     {
         $path = match ($variant) {
@@ -56,7 +53,9 @@ class PhotoImageController extends Controller
         $modified = $disk->lastModified($path);
         $etag = '"'.md5($path.'|'.$modified).'"';
         $headers = [
-            'Cache-Control' => 'private, max-age='.self::MAX_AGE,
+            // Navegador guarda, mas confere a versão a cada visita: sem mudança
+            // volta 304 sem a imagem; refeita (marca d'água nova) baixa de novo.
+            'Cache-Control' => 'private, no-cache',
             'ETag' => $etag,
             'Last-Modified' => gmdate('D, d M Y H:i:s', $modified).' GMT',
             'Vary' => 'Cookie',
