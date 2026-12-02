@@ -9,6 +9,8 @@ import { FormActions } from '@/components/molecules/FormActions';
 import { FormField } from '@/components/molecules/FormField';
 import { DriveImportSection } from '@/components/organisms/photos/DriveImportSection';
 import type { DriveState } from '@/components/organisms/photos/DriveImportSection';
+import { FaceRecognitionSection } from '@/components/organisms/photos/FaceRecognitionSection';
+import type { FacesState } from '@/components/organisms/photos/FaceRecognitionSection';
 import { NotifyBuyersSection } from '@/components/organisms/photos/NotifyBuyersSection';
 import type { NotifyState } from '@/components/organisms/photos/NotifyBuyersSection';
 import { PhotoGalleryShell } from '@/components/organisms/photos/PhotoGalleryShell';
@@ -25,9 +27,12 @@ import type { TierDraft } from '@/lib/photo-tiers';
 interface FormProps {
     shell: GalleryShellData;
     drive: DriveState;
+    faces: FacesState;
     notify: NotifyState | null;
     form: {
         driveFolder: string;
+        driveFolders: string[];
+        facesFolder: string;
         description: string;
         copyright_holder: string;
         access_code: string;
@@ -41,17 +46,21 @@ const reais = (value: number) => value.toFixed(2).replace('.', ',');
 export default function PhotoGalleryForm({
     shell,
     drive,
+    faces,
     notify,
     form: initial,
 }: FormProps) {
     const form = useForm<{
-        drive_folder: string;
+        drive_folders: string[];
+        faces_folder: string;
         description: string;
         copyright_holder: string;
         access_code: string;
         tiers: TierDraft[];
     }>({
-        drive_folder: initial.driveFolder,
+        drive_folders:
+            initial.driveFolders.length > 0 ? initial.driveFolders : [''],
+        faces_folder: initial.facesFolder,
         description: initial.description,
         copyright_holder: initial.copyright_holder,
         access_code: initial.access_code,
@@ -61,7 +70,10 @@ export default function PhotoGalleryForm({
         })),
     });
 
-    const parsed = useMemo(() => parseTiers(form.data.tiers), [form.data.tiers]);
+    const parsed = useMemo(
+        () => parseTiers(form.data.tiers),
+        [form.data.tiers],
+    );
     const rulesErrors = parsed ? tierErrors(parsed) : [];
     const warnings = parsed ? tierWarnings(parsed) : [];
     const incomplete = parsed === null;
@@ -72,7 +84,9 @@ export default function PhotoGalleryForm({
     function setTier(index: number, patch: Partial<TierDraft>) {
         form.setData(
             'tiers',
-            form.data.tiers.map((t, i) => (i === index ? { ...t, ...patch } : t)),
+            form.data.tiers.map((t, i) =>
+                i === index ? { ...t, ...patch } : t,
+            ),
         );
     }
 
@@ -81,7 +95,9 @@ export default function PhotoGalleryForm({
         const next: TierDraft = last
             ? {
                   min_qty: String(last.minQty + 5),
-                  price: reais(Math.max(1, Math.floor(last.cents * 0.85)) / 100),
+                  price: reais(
+                      Math.max(1, Math.floor(last.cents * 0.85)) / 100,
+                  ),
               }
             : { min_qty: '1', price: '' };
 
@@ -95,9 +111,7 @@ export default function PhotoGalleryForm({
         );
     }
 
-    function applySuggestion(
-        suggestion: { minQty: number; cents: number },
-    ) {
+    function applySuggestion(suggestion: { minQty: number; cents: number }) {
         const tiers = [
             ...form.data.tiers,
             {
@@ -131,9 +145,9 @@ export default function PhotoGalleryForm({
             <PhotoGalleryShell shell={shell} tab="ajustes" width="medium">
                 {!shell.exists && (
                     <p className="mb-5 rounded-card border border-border bg-surface px-4 py-3 font-body text-sm text-muted-foreground">
-                        Defina o preço e salve para criar a galeria. Depois
-                        cole o link da pasta do Drive e importe as fotos
-                        (ou use o comando{' '}
+                        Defina o preço e salve para criar a galeria. Depois cole
+                        o link da pasta do Drive e importe as fotos (ou use o
+                        comando{' '}
                         <code className="font-mono text-foreground">
                             fotos:importar
                         </code>
@@ -221,10 +235,23 @@ export default function PhotoGalleryForm({
                     <DriveImportSection
                         drive={drive}
                         eventId={shell.event.id}
-                        value={form.data.drive_folder}
-                        savedValue={initial.driveFolder}
-                        onChange={(value) => form.setData('drive_folder', value)}
-                        error={form.errors.drive_folder}
+                        values={form.data.drive_folders}
+                        savedValues={initial.driveFolders}
+                        onChange={(values) =>
+                            form.setData('drive_folders', values)
+                        }
+                        errors={form.errors}
+                    />
+
+                    <FaceRecognitionSection
+                        faces={faces}
+                        eventId={shell.event.id}
+                        value={form.data.faces_folder}
+                        savedValue={initial.facesFolder}
+                        onChange={(value) =>
+                            form.setData('faces_folder', value)
+                        }
+                        error={form.errors.faces_folder}
                     />
 
                     <section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-6">
@@ -234,8 +261,8 @@ export default function PhotoGalleryForm({
                             </h2>
                             <p className="mt-1 font-body text-sm text-muted-foreground">
                                 Quanto mais fotos a pessoa leva, menor o preço
-                                de cada uma. O preço da faixa vale para todas
-                                as fotos do pedido.
+                                de cada uma. O preço da faixa vale para todas as
+                                fotos do pedido.
                             </p>
                         </div>
 
@@ -296,7 +323,9 @@ export default function PhotoGalleryForm({
                                                 type="button"
                                                 variant="ghost"
                                                 size="icon"
-                                                onClick={() => removeTier(index)}
+                                                onClick={() =>
+                                                    removeTier(index)
+                                                }
                                                 disabled={
                                                     form.data.tiers.length === 1
                                                 }
@@ -308,8 +337,8 @@ export default function PhotoGalleryForm({
                                         {cents !== null && qty !== null && (
                                             <p className="mt-2 font-body text-xs text-faint">
                                                 {qty}{' '}
-                                                {qty === 1 ? 'foto' : 'fotos'}{' '}
-                                                = {formatBRL(qty * cents)}
+                                                {qty === 1 ? 'foto' : 'fotos'} ={' '}
+                                                {formatBRL(qty * cents)}
                                             </p>
                                         )}
                                         {error && (
@@ -366,9 +395,8 @@ export default function PhotoGalleryForm({
                                         {formatBRL(w.cost)}, mais que{' '}
                                         {w.nextQty} fotos por{' '}
                                         {formatBRL(w.nextCost)}. Quem levar de{' '}
-                                        {w.fromQty} a {w.nextQty - 1} fotos
-                                        paga mais do que pagaria levando{' '}
-                                        {w.nextQty}.
+                                        {w.fromQty} a {w.nextQty - 1} fotos paga
+                                        mais do que pagaria levando {w.nextQty}.
                                     </span>
                                 </p>
                                 {w.suggestion && (
@@ -378,8 +406,8 @@ export default function PhotoGalleryForm({
                                             {w.suggestion.minQty} fotos por{' '}
                                             {formatBRL(w.suggestion.cents)}{' '}
                                             cada, para quem leva{' '}
-                                            {w.suggestion.minQty} não pagar
-                                            mais que quem leva{' '}
+                                            {w.suggestion.minQty} não pagar mais
+                                            que quem leva{' '}
                                             {w.suggestion.minQty - 1}. Se o
                                             aviso voltar, repita.
                                         </span>

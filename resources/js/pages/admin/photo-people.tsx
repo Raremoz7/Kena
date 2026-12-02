@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Avatar } from '@/components/atoms/Avatar';
@@ -19,14 +19,14 @@ interface Person {
     name: string;
     face: string | null;
     photoCount: number;
+    suggestionCount: number;
     hidden: boolean;
+    hasReference: boolean;
+    href: string;
 }
 
 function normalize(text: string): string {
-    return text
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-        .toLowerCase();
+    return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
 function Face({ person }: { person: Person }) {
@@ -62,9 +62,7 @@ export default function PhotoPeople({
     const visible = useMemo(() => {
         const q = normalize(query.trim());
 
-        return q
-            ? people.filter((p) => normalize(p.name).includes(q))
-            : people;
+        return q ? people.filter((p) => normalize(p.name).includes(q)) : people;
     }, [people, query]);
 
     const hiddenCount = people.filter((p) => p.hidden).length;
@@ -187,18 +185,39 @@ export default function PhotoPeople({
                                     )}
                                 >
                                     <div className="flex items-center gap-3">
-                                        <Face person={person} />
-                                        <div className="min-w-0 flex-1">
-                                            <p className="truncate font-body text-sm font-semibold text-foreground">
-                                                {person.name}
-                                            </p>
-                                            <p className="font-body text-xs text-faint tabular-nums">
-                                                {person.photoCount}{' '}
-                                                {person.photoCount === 1
-                                                    ? 'foto'
-                                                    : 'fotos'}
-                                            </p>
-                                        </div>
+                                        <Link
+                                            href={person.href}
+                                            className="flex min-w-0 flex-1 items-center gap-3 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                        >
+                                            <Face person={person} />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate font-body text-sm font-semibold text-foreground">
+                                                    {person.name}
+                                                </p>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <p className="font-body text-xs text-faint tabular-nums">
+                                                        {person.photoCount}{' '}
+                                                        {person.photoCount === 1
+                                                            ? 'foto'
+                                                            : 'fotos'}
+                                                    </p>
+                                                    {person.suggestionCount >
+                                                        0 && (
+                                                        <span className="rounded-badge bg-accent/10 px-1.5 py-0.5 font-body text-[11px] font-semibold text-accent-text tabular-nums">
+                                                            {
+                                                                person.suggestionCount
+                                                            }{' '}
+                                                            para conferir
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <Icon
+                                                name="chevron-right"
+                                                size={16}
+                                                className="shrink-0 text-faint"
+                                            />
+                                        </Link>
                                         {person.hidden && (
                                             <Badge tone="neutral">
                                                 Escondida

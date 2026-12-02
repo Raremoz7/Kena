@@ -1,0 +1,193 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Jobs\RecognizeGalleryFaces;
+use App\Models\Event;
+use App\Models\Photo;
+use App\Models\PhotoFace;
+use App\Models\PhotoGallery;
+use App\Models\PhotoPerson;
+use App\Services\Photos\Faces\FaceDetector;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Reconhecimento facial e conferência por criança no painel: rodar o
+ * reconhecimento, ver as fotos de uma criança, tirar as erradas, confirmar
+ * sugestões e adicionar fotos à mão.
+ */
+class PhotoFacesController extends Controller
+{
+    private const ADD_PER_PAGE = 48;
+
+    /** Enfileira o reconhecimento (referências, rostos das fotos e comparação). */
+    public function recognize(Event $event, FaceDetector $detector): RedirectResponse
+    {
+        $gallery = $event->photoGallery ?? abort(404);
+
+        if (! $detector->isAvailable()) {
+            throw ValidationException::withMessages(['faces_folder' => 'O reconhecimento de rostos não está instalado neste servidor.']);
+        }
+        if (blank($gallery->faces_folder) && ! $gallery->people()->whereNotNull('reference_embedding')->exists()) {
+            throw ValidationException::withMessages(['faces_folder' => 'Salve o link da pasta com as fotos de cada criança antes de reconhecer.']);
+        }
+        if (in_array($gallery->faces_status, ['queued', 'running'], true) && $gallery->updated_at->gt(now()->subHours(3))) {
+            throw ValidationException::withMessages(['faces_folder' => 'O reconhecimento já está rodando. Aguarde terminar.']);
+        }
+
+        $gallery->update(['faces_status' => 'queued', 'faces_report' => null]);
+        RecognizeGalleryFaces::dispatch($gallery->id);
+
+        return back()->with('status', 'Reconhecimento iniciado. O andamento aparece aqui.');
+    }
+
+    /** Fotos de uma criança: marcadas, sugestões para conferir e o resto da galeria para adicionar. */
+    public function person(Request $request, Event $event, PhotoPerson $person): Response
+    {
+        $gallery = $event->photoGallery ?? abort(404);
+        abort_unless($person->photo_gallery_id === $gallery->id, 404);
+
+        $tagged = $person->photos()->orderBy('position')->get()
+            ->map(function (Photo $p): array {
+                /** @var object{source: ?string, score: ?float} $pivot */
+                $pivot = $p->getRelation('pivot');
+
+                return [
+                    ...self::photoRow($p),
+                    'source' => $pivot->source ?? 'xmp',
+                    'score' => $pivot->score !== null ? round((float) $pivot->score, 2) : null,
+                ];
+            })->values();
+        $taggedIds = $tagged->pluck('id')->all();
+
+        $suggestions = PhotoFace::with('photo')
+            ->where('photo_person_id', $person->id)
+            ->where('status', PhotoFace::SUGGESTED)
+            ->whereNotIn('photo_id', $taggedIds)
+            ->orderByDesc('score')
+            ->get()
+            ->map(fn (PhotoFace $f): array => [
+                'faceId' => $f->id,
+                ...self::photoRow($f->photo),
+                'score' => round((float) $f->score, 2),
+                'box' => $f->box,
+            ])->values();
+
+        $others = $gallery->photos()
+            ->whereNotIn('id', $taggedIds)
+            ->orderBy('position')
+            ->paginate(self::ADD_PER_PAGE)
+            ->withQueryString()
+            ->through(fn (Photo $p): array => self::photoRow($p));
+
+        return Inertia::render('admin/photo-person', [
+            'shell' => self::shell($event, $gallery),
+            'person' => [
+                'id' => $person->id,
+                'name' => $person->name,
+                'face' => $person->face_path ? route('photos.face', $person, false) : null,
+                'hidden' => (bool) $person->hidden,
+                'hasReference' => filled($person->reference_embedding),
+            ],
+            'tagged' => $tagged,
+            'suggestions' => $suggestions,
+            'others' => $others,
+        ]);
+    }
+
+    /** Marca a criança nas fotos escolhidas à mão. */
+    public function addPhotos(Request $request, PhotoPerson $person): RedirectResponse
+    {
+        $data = $request->validate([
+            'photo_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'photo_ids.*' => ['integer', Rule::exists('photos', 'id')->where('photo_gallery_id', $person->photo_gallery_id)],
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $data['photo_ids'])));
+        DB::transaction(function () use ($person, $ids): void {
+            $existing = DB::table('photo_person')->where('photo_person_id', $person->id)->whereIn('photo_id', $ids)->pluck('photo_id')->all();
+            $new = array_diff($ids, $existing);
+            DB::table('photo_person')->where('photo_person_id', $person->id)->whereIn('photo_id', $existing)->update(['source' => 'manual']);
+            DB::table('photo_person')->insert(array_map(fn (int $id): array => [
+                'photo_id' => $id, 'photo_person_id' => $person->id, 'region' => null, 'source' => 'manual', 'score' => null,
+            ], array_values($new)));
+        });
+
+        $n = count($ids);
+
+        return back()->with('status', $n === 1 ? '1 foto adicionada.' : "{$n} fotos adicionadas.");
+    }
+
+    /** Tira a criança da foto. O reconhecimento não volta a marcá-la ali. */
+    public function removePhoto(PhotoPerson $person, Photo $photo): RedirectResponse
+    {
+        abort_unless($photo->photo_gallery_id === $person->photo_gallery_id, 404);
+
+        DB::transaction(function () use ($person, $photo): void {
+            $person->photos()->detach($photo->id);
+            PhotoFace::where('photo_id', $photo->id)
+                ->where('photo_person_id', $person->id)
+                ->update(['status' => PhotoFace::REJECTED]);
+        });
+
+        return back()->with('status', 'Foto retirada.');
+    }
+
+    public function confirmSuggestion(PhotoFace $face): RedirectResponse
+    {
+        $person = $face->person ?? abort(404);
+
+        DB::transaction(function () use ($face, $person): void {
+            $person->photos()->syncWithoutDetaching([$face->photo_id => [
+                'region' => json_encode([
+                    'x' => $face->box[0] + $face->box[2] / 2, 'y' => $face->box[1] + $face->box[3] / 2,
+                    'w' => $face->box[2], 'h' => $face->box[3],
+                ]),
+                'source' => 'manual',
+                'score' => $face->score,
+            ]]);
+            $face->update(['status' => PhotoFace::AUTO]);
+        });
+
+        return back()->with('status', 'Foto confirmada.');
+    }
+
+    public function rejectSuggestion(PhotoFace $face): RedirectResponse
+    {
+        abort_if($face->photo_person_id === null, 404);
+        $face->update(['status' => PhotoFace::REJECTED]);
+
+        return back()->with('status', 'Sugestão descartada.');
+    }
+
+    /** @return array{id: int, filename: string, width: int, height: int, thumb: string} */
+    private static function photoRow(Photo $p): array
+    {
+        return [
+            'id' => $p->id,
+            'filename' => $p->filename,
+            'width' => $p->width,
+            'height' => $p->height,
+            'thumb' => route('photos.image', ['photo' => $p->id, 'variant' => 'thumb'], false),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function shell(Event $event, PhotoGallery $gallery): array
+    {
+        return [
+            'event' => ['id' => $event->id, 'title' => $event->title, 'slug' => $event->slug],
+            'exists' => true,
+            'status' => $gallery->status,
+            'photoCount' => $gallery->photos()->count(),
+            'peopleCount' => $gallery->people()->count(),
+        ];
+    }
+}

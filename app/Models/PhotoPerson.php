@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property int $photo_gallery_id
  * @property string $name
  * @property string|null $face_path
+ * @property string|null $reference_embedding
+ * @property string|null $reference_ref
  */
 class PhotoPerson extends Model
 {
@@ -26,7 +28,7 @@ class PhotoPerson extends Model
     /** @return BelongsToMany<Photo, $this> */
     public function photos(): BelongsToMany
     {
-        return $this->belongsToMany(Photo::class, 'photo_person')->withPivot('region');
+        return $this->belongsToMany(Photo::class, 'photo_person')->withPivot(['region', 'source', 'score']);
     }
 
     public function organizationParent(): string

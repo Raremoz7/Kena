@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\LotController;
 use App\Http\Controllers\Admin\MercadoPagoConnectController;
 use App\Http\Controllers\Admin\OrderController;
+use App\Http\Controllers\Admin\PhotoFacesController as AdminPhotoFacesController;
 use App\Http\Controllers\Admin\PhotoGalleryController as AdminPhotoGalleryController;
 use App\Http\Controllers\Admin\SeatController;
 use App\Http\Controllers\Admin\SettingsController;
@@ -249,6 +250,13 @@ Route::middleware(['auth:painel', 'auth.session', 'can-manage'])->group(function
         Route::put('/painel/fotos/pessoas/{person}', [AdminPhotoGalleryController::class, 'renamePerson'])->name('admin.photos.people.rename');
         Route::post('/painel/fotos/pessoas/{person}/unir', [AdminPhotoGalleryController::class, 'mergePerson'])->name('admin.photos.people.merge');
         Route::put('/painel/fotos/pessoas/{person}/filtro', [AdminPhotoGalleryController::class, 'togglePerson'])->name('admin.photos.people.toggle');
+        // Reconhecimento facial e conferência por criança
+        Route::post('/painel/fotos/{event}/reconhecer-rostos', [AdminPhotoFacesController::class, 'recognize'])->name('admin.photos.faces.recognize');
+        Route::get('/painel/fotos/{event}/pessoas/{person}', [AdminPhotoFacesController::class, 'person'])->name('admin.photos.person');
+        Route::post('/painel/fotos/pessoas/{person}/fotos', [AdminPhotoFacesController::class, 'addPhotos'])->name('admin.photos.person.add');
+        Route::delete('/painel/fotos/pessoas/{person}/fotos/{photo}', [AdminPhotoFacesController::class, 'removePhoto'])->name('admin.photos.person.remove');
+        Route::post('/painel/fotos/rostos/{face}/confirmar', [AdminPhotoFacesController::class, 'confirmSuggestion'])->name('admin.photos.face.confirm');
+        Route::post('/painel/fotos/rostos/{face}/recusar', [AdminPhotoFacesController::class, 'rejectSuggestion'])->name('admin.photos.face.reject');
 
         // Pedidos + export de participantes + reembolso pelo organizador
         Route::get('/painel/pedidos', [OrderController::class, 'index'])->name('admin.orders');

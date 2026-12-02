@@ -6,6 +6,8 @@ use App\Models\Photo;
 use App\Models\PhotoGallery;
 use App\Models\PhotoGroup;
 use App\Models\PhotoPerson;
+use App\Services\Photos\Faces\FaceDetector;
+use App\Services\Photos\Faces\FaceScanner;
 use Closure;
 use GdImage;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +27,7 @@ final class PhotoImporter
     public function __construct(
         private readonly XmpReader $xmp,
         private readonly PhotoRenditions $renditions,
+        private readonly ?FaceDetector $faces = null,
     ) {}
 
     /**
@@ -76,11 +79,22 @@ final class PhotoImporter
         array &$best,
         ImportResult $result,
     ): void {
+        $faces = null;
         try {
             $path = $item->localPath();
             $metadata = $this->xmp->read($path);
 
             $image = $this->load($path, $metadata->orientation);
+
+            // Rostos para o reconhecimento facial, aproveitando o original já baixado.
+            // Falhar aqui não impede a foto: ela fica para a próxima varredura.
+            if ($this->faces?->isAvailable()) {
+                try {
+                    $faces = $this->faces->detect($path);
+                } catch (Throwable) {
+                    $faces = null;
+                }
+            }
         } finally {
             // O arquivo já foi lido (XMP e pixels): o temporário do Drive pode sair.
             $item->release();
@@ -110,7 +124,7 @@ final class PhotoImporter
                 $best[$people[$tagged->name]->id] ??= $this->bestStoredArea($people[$tagged->name]);
             }
 
-            DB::transaction(function () use ($gallery, $item, $position, $group, $people, $metadata, $preview, $thumb): void {
+            $photo = DB::transaction(function () use ($gallery, $item, $position, $group, $people, $metadata, $preview, $thumb): Photo {
                 $photo = Photo::create([
                     'photo_gallery_id' => $gallery->id,
                     'photo_group_id' => $group?->id,
@@ -128,7 +142,13 @@ final class PhotoImporter
                         'region' => $tagged->region !== null ? json_encode($tagged->region) : null,
                     ]);
                 }
+
+                return $photo;
             });
+
+            if ($faces !== null) {
+                FaceScanner::store($photo, $faces);
+            }
 
             foreach ($metadata->people as $tagged) {
                 if ($tagged->region !== null) {
