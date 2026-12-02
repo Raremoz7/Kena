@@ -7,6 +7,8 @@ import { Pagination } from '@/components/molecules/Pagination';
 import type { Paginator } from '@/components/molecules/Pagination';
 import { PhotoGalleryShell } from '@/components/organisms/photos/PhotoGalleryShell';
 import type { GalleryShellData } from '@/components/organisms/photos/PhotoGalleryShell';
+import { PhotoViewer } from '@/components/organisms/photos/PhotoViewer';
+import type { ViewerPhoto } from '@/components/organisms/photos/PhotoViewer';
 import { cn } from '@/lib/utils';
 
 interface PhotoRow {
@@ -15,6 +17,7 @@ interface PhotoRow {
     width: number;
     height: number;
     thumb: string;
+    preview: string;
 }
 
 type Tagged = PhotoRow & {
@@ -43,7 +46,13 @@ const SOURCE_LABEL: Record<Tagged['source'], string> = {
 };
 
 /** Cartão de sugestão: a foto inteira com o retângulo do rosto e a decisão. */
-function SuggestionCard({ item }: { item: Suggestion }) {
+function SuggestionCard({
+    item,
+    onOpen,
+}: {
+    item: Suggestion;
+    onOpen: () => void;
+}) {
     const [busy, setBusy] = useState(false);
     const [x, y, w, h] = item.box;
 
@@ -61,8 +70,11 @@ function SuggestionCard({ item }: { item: Suggestion }) {
 
     return (
         <li className="flex flex-col overflow-hidden rounded-card border border-border bg-surface">
-            <div
-                className="relative bg-surface-2"
+            <button
+                type="button"
+                onClick={onOpen}
+                aria-label={`Ver ${item.filename} em tela cheia`}
+                className="relative block cursor-zoom-in bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 style={{ aspectRatio: `${item.width} / ${item.height}` }}
             >
                 <img
@@ -81,7 +93,7 @@ function SuggestionCard({ item }: { item: Suggestion }) {
                         height: `${h * 100}%`,
                     }}
                 />
-            </div>
+            </button>
             <div className="flex gap-2 px-2.5 py-2">
                 <Button
                     size="sm"
@@ -106,7 +118,15 @@ function SuggestionCard({ item }: { item: Suggestion }) {
 }
 
 /** Foto já marcada, com a origem e o botão para tirar a criança dela. */
-function TaggedCard({ item, personId }: { item: Tagged; personId: number }) {
+function TaggedCard({
+    item,
+    personId,
+    onOpen,
+}: {
+    item: Tagged;
+    personId: number;
+    onOpen: () => void;
+}) {
     const [busy, setBusy] = useState(false);
 
     function remove() {
@@ -119,14 +139,19 @@ function TaggedCard({ item, personId }: { item: Tagged; personId: number }) {
 
     return (
         <li className="overflow-hidden rounded-card border border-border bg-surface">
-            <div className="aspect-[4/3] bg-surface-2">
+            <button
+                type="button"
+                onClick={onOpen}
+                aria-label={`Ver ${item.filename} em tela cheia`}
+                className="block aspect-[4/3] w-full cursor-zoom-in bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
                 <img
                     src={item.thumb}
                     alt={item.filename}
                     loading="lazy"
                     className="size-full object-cover"
                 />
-            </div>
+            </button>
             <div className="flex items-center justify-between gap-2 px-2.5 py-2">
                 <span className="rounded-badge bg-surface-2 px-1.5 py-0.5 font-body text-[11px] text-muted-foreground">
                     {SOURCE_LABEL[item.source]}
@@ -280,6 +305,25 @@ export default function PhotoPerson({
     suggestions: Suggestion[];
     others: Paginator<PhotoRow>;
 }) {
+    const [viewing, setViewing] = useState<{
+        list: 'suggestions' | 'tagged';
+        index: number;
+    } | null>(null);
+
+    const viewerPhotos: ViewerPhoto[] =
+        viewing?.list === 'suggestions'
+            ? suggestions.map((s) => ({
+                  id: s.faceId,
+                  src: s.preview,
+                  caption: s.filename,
+                  box: s.box,
+              }))
+            : tagged.map((t) => ({
+                  id: t.id,
+                  src: t.preview,
+                  caption: t.filename,
+              }));
+
     return (
         <>
             <Head title={`Painel - ${person.name}`} />
@@ -339,8 +383,17 @@ export default function PhotoPerson({
                             ela.
                         </p>
                         <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                            {suggestions.map((item) => (
-                                <SuggestionCard key={item.faceId} item={item} />
+                            {suggestions.map((item, i) => (
+                                <SuggestionCard
+                                    key={item.faceId}
+                                    item={item}
+                                    onOpen={() =>
+                                        setViewing({
+                                            list: 'suggestions',
+                                            index: i,
+                                        })
+                                    }
+                                />
                             ))}
                         </ul>
                     </section>
@@ -359,11 +412,14 @@ export default function PhotoPerson({
                         </div>
                     ) : (
                         <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                            {tagged.map((item) => (
+                            {tagged.map((item, i) => (
                                 <TaggedCard
                                     key={item.id}
                                     item={item}
                                     personId={person.id}
+                                    onOpen={() =>
+                                        setViewing({ list: 'tagged', index: i })
+                                    }
                                 />
                             ))}
                         </ul>
@@ -383,6 +439,16 @@ export default function PhotoPerson({
                     </div>
                 </section>
             </PhotoGalleryShell>
+
+            <PhotoViewer
+                photos={viewerPhotos}
+                index={viewing?.index ?? null}
+                onIndexChange={(i) =>
+                    setViewing((v) =>
+                        v && i !== null ? { ...v, index: i } : null,
+                    )
+                }
+            />
         </>
     );
 }
