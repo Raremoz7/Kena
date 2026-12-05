@@ -83,6 +83,9 @@ return [
         ],
         // Fila dos jobs longos de fotos (config/queue.php "photos"). Nos testes, a padrão.
         'queue_connection' => env('PHOTOS_QUEUE_CONNECTION', env('QUEUE_CONNECTION') === 'sync' ? 'sync' : 'photos'),
+        // Foto do agradecimento (todo mundo no palco): quantas crianças marcadas ela precisa ter.
+        'finale_min' => (int) env('KENA_PHOTOS_FINALE_MIN', 8),
+
         // "Em destaque" x "também aparece" (galeria publica, ao filtrar por crianca): um rosto
         // marcado so conta como destaque se for grande, nitido e bem detectado. Marcacao manual
         // sempre conta. Area e fracao da imagem (0,0025 = 0,25%). Sem min_sharpness, nitidez nao conta.
