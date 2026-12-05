@@ -165,6 +165,61 @@ class PhotoFacesController extends Controller
         return back()->with('status', ($c === 1 ? '1 criança marcada' : "{$c} crianças marcadas").' em '.($p === 1 ? '1 foto.' : "{$p} fotos."));
     }
 
+    /** Marca pares foto + criança (aceitar sugestões, copiar para as vizinhas). Sem aviso: o painel mostra o seu, com Desfazer. */
+    public function addPairs(Request $request, Event $event): RedirectResponse
+    {
+        $pairs = $this->pairs($request, $event);
+
+        DB::transaction(function () use ($pairs): void {
+            foreach ($pairs as [$photoId, $personId]) {
+                $exists = DB::table('photo_person')->where('photo_id', $photoId)->where('photo_person_id', $personId)->exists();
+                if ($exists) {
+                    DB::table('photo_person')->where('photo_id', $photoId)->where('photo_person_id', $personId)->update(['source' => 'manual']);
+                } else {
+                    DB::table('photo_person')->insert([
+                        'photo_id' => $photoId, 'photo_person_id' => $personId, 'region' => null, 'source' => 'manual', 'score' => null,
+                    ]);
+                }
+            }
+        });
+
+        return back();
+    }
+
+    /** Desfaz uma marcação em lote: tira só os pares enviados, sem rejeitar rostos. */
+    public function removePairs(Request $request, Event $event): RedirectResponse
+    {
+        $pairs = $this->pairs($request, $event);
+
+        DB::transaction(function () use ($pairs): void {
+            foreach ($pairs as [$photoId, $personId]) {
+                DB::table('photo_person')->where('photo_id', $photoId)->where('photo_person_id', $personId)->delete();
+            }
+        });
+
+        return back();
+    }
+
+    /**
+     * Pares foto + criança validados: todos precisam ser da galeria do evento.
+     *
+     * @return array<int, array{0: int, 1: int}>
+     */
+    private function pairs(Request $request, Event $event): array
+    {
+        $gallery = $event->photoGallery ?? abort(404);
+        $data = $request->validate([
+            'pairs' => ['required', 'array', 'min:1', 'max:3000'],
+            'pairs.*.photo_id' => ['required', 'integer', Rule::exists('photos', 'id')->where('photo_gallery_id', $gallery->id)],
+            'pairs.*.person_id' => ['required', 'integer', Rule::exists('photo_people', 'id')->where('photo_gallery_id', $gallery->id)],
+        ]);
+
+        return collect($data['pairs'])
+            ->map(fn (array $p): array => [(int) $p['photo_id'], (int) $p['person_id']])
+            ->unique(fn (array $p): string => $p[0].'-'.$p[1])
+            ->values()->all();
+    }
+
     /** Tira a criança da foto. O reconhecimento não volta a marcá-la ali. */
     public function removePhoto(PhotoPerson $person, Photo $photo): RedirectResponse
     {

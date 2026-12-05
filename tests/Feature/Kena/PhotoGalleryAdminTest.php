@@ -488,6 +488,52 @@ class PhotoGalleryAdminTest extends TestCase
             ])->assertSessionHasErrors('person_ids.0');
     }
 
+    public function test_photos_tab_suggests_children_seen_in_the_photos_before_and_after(): void
+    {
+        $event = $this->event();
+        $gallery = $this->gallery($event);
+        $group = $gallery->groups()->create(['name' => 'Juvenil']);
+        $ana = $this->person($gallery, 'Ana');
+        $bia = $this->person($gallery, 'Bia');
+        [$a, $b, $c] = [
+            $this->photo($gallery, 'x1.jpg'),
+            $this->photo($gallery, 'x2.jpg'),
+            $this->photo($gallery, 'x3.jpg'),
+        ];
+        Photo::whereIn('id', [$a->id, $b->id, $c->id])->update(['photo_group_id' => $group->id]);
+        $a->people()->attach([$ana->id, $bia->id]);
+        $c->people()->attach([$ana->id, $bia->id]);
+        $b->people()->attach($bia->id);
+
+        $this->actingAs($this->organizer(), 'painel')
+            ->get("/painel/fotos/{$event->id}/galeria")
+            ->assertInertia(fn ($page) => $page
+                ->where('photos.data', fn ($rows) => collect($rows)->firstWhere('id', $b->id)['suggested'] === [['id' => $ana->id, 'name' => 'Ana']]
+                    && collect($rows)->firstWhere('id', $a->id)['suggested'] === []));
+    }
+
+    public function test_panel_adds_and_undoes_photo_person_pairs(): void
+    {
+        $event = $this->event();
+        $gallery = $this->gallery($event);
+        $ana = $this->person($gallery, 'Ana');
+        $photo = $this->photo($gallery);
+        $foreign = $this->person($this->gallery($this->event()), 'Fora');
+        $pairs = [['photo_id' => $photo->id, 'person_id' => $ana->id]];
+
+        $this->actingAs($this->organizer(), 'painel')
+            ->post("/painel/fotos/{$event->id}/marcar-pares", ['pairs' => $pairs])->assertRedirect();
+        $this->assertSame(1, $ana->photos()->count());
+
+        $this->actingAs($this->organizer(), 'painel')
+            ->post("/painel/fotos/{$event->id}/marcar-pares", ['pairs' => [['photo_id' => $photo->id, 'person_id' => $foreign->id]]])
+            ->assertSessionHasErrors('pairs.0.person_id');
+
+        $this->actingAs($this->organizer(), 'painel')
+            ->post("/painel/fotos/{$event->id}/desfazer-pares", ['pairs' => $pairs])->assertRedirect();
+        $this->assertSame(0, $ana->photos()->count());
+    }
+
     public function test_privacy_requests_show_in_panel_and_resolve_hides_person(): void
     {
         $event = $this->event();
