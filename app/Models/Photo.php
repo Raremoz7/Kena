@@ -54,15 +54,15 @@ class Photo extends Model
     }
 
     /**
-     * Ambiente da foto: 0 Ensaio (estúdio), 1 Apresentação (palco), 2 Bastidor.
+     * Ambiente da foto: 0 Apresentação (palco), 1 Bastidor, 2 Ensaio (estúdio). Ordem de exibição.
      * Não há coluna própria: vem do nome da pasta/turma (photo_groups.name) ou,
      * quando a importação não tem pastas, do nome do arquivo. Sem pista, é palco.
      */
-    public const ENV_STUDIO = 0;
+    public const ENV_STAGE = 0;
 
-    public const ENV_STAGE = 1;
+    public const ENV_BACKSTAGE = 1;
 
-    public const ENV_BACKSTAGE = 2;
+    public const ENV_STUDIO = 2;
 
     private const ENV_KEYWORDS = [
         self::ENV_STUDIO => ['studio', 'est_dio', 'ensaio'],
@@ -70,7 +70,7 @@ class Photo extends Model
     ];
 
     /**
-     * Ordena por ambiente (Ensaio, Apresentação, Bastidor) e, dentro de cada um,
+     * Ordena por ambiente (Apresentação, Bastidor, Ensaio) e, dentro de cada um,
      * pela posição de importação. Feito em SQL para valer com paginação.
      *
      * @param  Builder<Photo>  $query
