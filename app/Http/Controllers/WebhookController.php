@@ -16,6 +16,19 @@ class WebhookController extends Controller
     /** Recebe a notificação do Mercado Pago (assinatura verificada + idempotente). */
     public function mercadopago(Request $request): Response
     {
+        // Formato antigo (IPN / "Feed v2.0"): chega sem x-signature, só com
+        // ?id=<pagamento>&topic=payment. A segurança não depende da notificação:
+        // o id só serve para consultar o pagamento direto na API do Mercado Pago
+        // e só age sobre Payment já existente. Por isso dispensa assinatura.
+        if ($this->isUnsignedIpn($request)) {
+            if ($request->query('topic') === 'payment') {
+                $this->webhooks->handleMercadoPagoIpn((string) $request->query('id'));
+            }
+
+            // Outros tópicos (ex.: merchant_order): 204 para o MP parar de reenviar.
+            return response()->noContent();
+        }
+
         $secret = MercadoPagoSettings::webhookSecret();
 
         // Em produção a verificação de assinatura é obrigatória: sem segredo,
@@ -33,5 +46,17 @@ class WebhookController extends Controller
         $this->webhooks->handleMercadoPago($request->all());
 
         return response()->noContent();
+    }
+
+    /** IPN antiga: query `topic` + `id` numérico e nenhum x-signature. */
+    private function isUnsignedIpn(Request $request): bool
+    {
+        if ($request->hasHeader('x-signature')) {
+            return false;
+        }
+
+        $id = $request->query('id');
+
+        return is_string($request->query('topic')) && is_string($id) && ctype_digit($id);
     }
 }
