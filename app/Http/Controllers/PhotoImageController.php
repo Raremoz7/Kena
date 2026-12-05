@@ -52,10 +52,12 @@ class PhotoImageController extends Controller
 
         $modified = $disk->lastModified($path);
         $etag = '"'.md5($path.'|'.$modified).'"';
+        // O endereço leva a versão das imagens (?v=, ver PhotoImageUrl): refeitas, o endereço
+        // muda. Com versão, o navegador guarda por um ano e nem pergunta de novo; sem ela
+        // (link antigo ou assinado), guarda mas confere a cada visita (304 sem a imagem).
+        $versioned = $request->query('v') !== null;
         $headers = [
-            // Navegador guarda, mas confere a versão a cada visita: sem mudança
-            // volta 304 sem a imagem; refeita (marca d'água nova) baixa de novo.
-            'Cache-Control' => 'private, no-cache',
+            'Cache-Control' => $versioned ? 'private, max-age=31536000, immutable' : 'private, no-cache',
             'ETag' => $etag,
             'Last-Modified' => gmdate('D, d M Y H:i:s', $modified).' GMT',
             'Vary' => 'Cookie',
