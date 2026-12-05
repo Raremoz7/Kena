@@ -13,6 +13,7 @@ use App\Services\Payments\PaymentGateway;
 use App\Support\Codes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
@@ -185,7 +186,17 @@ class PhotoOrderService
             ->get();
 
         foreach ($live as $payment) {
-            $this->gateway->cancelPayment((string) $payment->gateway_payment_id);
+            // Gateway não confirmou: deixa pendente. Se for pago depois, o pedido
+            // cancelado cai no fluxo de aprovação tardia e o pagamento é estornado.
+            if (! $this->gateway->cancelPayment((string) $payment->gateway_payment_id)) {
+                Log::error('Falha ao cancelar pagamento de pedido de fotos substituído; segue pendente.', [
+                    'order_id' => $payment->order_id,
+                    'payment_id' => $payment->id,
+                    'gateway_payment_id' => $payment->gateway_payment_id,
+                ]);
+
+                continue;
+            }
             $payment->update(['status' => Payment::STATUS_CANCELLED]);
         }
     }
