@@ -537,6 +537,7 @@ class PhotoGalleryController extends Controller
                 'id' => $p->id,
                 'filename' => $p->filename,
                 'thumb' => PhotoImageUrl::photo($p->id, 'thumb'),
+                'preview' => PhotoImageUrl::photo($p->id, 'preview'),
                 'group' => $p->group?->name,
                 'people' => $p->people->pluck('name')->values(),
                 'hidden' => (bool) $p->hidden,

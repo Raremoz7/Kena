@@ -1,4 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/atoms/Button';
 import { Icon } from '@/components/atoms/Icon';
@@ -17,6 +18,7 @@ interface PhotoRow {
     id: number;
     filename: string;
     thumb: string;
+    preview: string;
     group: string | null;
     people: string[];
     hidden: boolean;
@@ -180,6 +182,29 @@ export default function PhotoPhotos({
     const [savingHidden, setSavingHidden] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [busyPhoto, setBusyPhoto] = useState<number | null>(null);
+    const [viewing, setViewing] = useState<number | null>(null);
+    const viewed = viewing !== null ? photos.data[viewing] : undefined;
+    const total = photos.data.length;
+
+    useEffect(() => {
+        if (viewing === null) {
+            return;
+        }
+
+        const onKey = (e: KeyboardEvent) => {
+            const delta =
+                e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+            const next = viewing + delta;
+
+            if (delta !== 0 && next >= 0 && next < total) {
+                setViewing(next);
+            }
+        };
+
+        window.addEventListener('keydown', onKey);
+
+        return () => window.removeEventListener('keydown', onKey);
+    }, [viewing, total]);
 
     function setHidden(photo: PhotoRow, hidden: boolean) {
         router.put(
@@ -519,12 +544,25 @@ export default function PhotoPhotos({
                                                     )}
                                                 </div>
                                             )}
-                                            <img
-                                                src={photo.thumb}
-                                                alt={photo.filename}
-                                                loading="lazy"
-                                                className="size-full object-cover"
-                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setViewing(
+                                                        photos.data.indexOf(
+                                                            photo,
+                                                        ),
+                                                    )
+                                                }
+                                                aria-label={`Abrir ${photo.filename} em tela cheia`}
+                                                className="size-full cursor-zoom-in focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                                            >
+                                                <img
+                                                    src={photo.thumb}
+                                                    alt={photo.filename}
+                                                    loading="lazy"
+                                                    className="size-full object-cover"
+                                                />
+                                            </button>
                                         </div>
                                         <div className="space-y-1 px-2.5 py-2">
                                             <p
@@ -582,6 +620,81 @@ export default function PhotoPhotos({
                     </>
                 )}
             </PhotoGalleryShell>
+            <Dialog.Root
+                open={viewed !== undefined}
+                onOpenChange={(o) => !o && setViewing(null)}
+            >
+                <Dialog.Portal>
+                    <Dialog.Overlay className="fixed inset-0 z-[80] bg-[rgb(11_8_9)]" />
+                    <Dialog.Content
+                        aria-describedby={undefined}
+                        className="fixed inset-0 z-[80] flex flex-col text-white outline-none"
+                    >
+                        <Dialog.Title className="sr-only">
+                            {viewed?.filename ?? 'Foto'}
+                        </Dialog.Title>
+                        <div className="flex items-center justify-between px-4 pt-3 pb-2 sm:px-6">
+                            <span className="truncate font-mono text-xs text-white/70">
+                                {viewed?.filename}
+                                <span className="ml-2 text-white/40 tabular-nums">
+                                    {viewing !== null ? viewing + 1 : 0} de{' '}
+                                    {total}
+                                </span>
+                            </span>
+                            <Dialog.Close
+                                aria-label="Fechar"
+                                className="inline-flex size-10 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+                            >
+                                <Icon name="close" size={20} />
+                            </Dialog.Close>
+                        </div>
+                        <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-4 sm:px-20">
+                            {viewed && (
+                                <img
+                                    key={viewed.id}
+                                    src={viewed.preview}
+                                    alt={viewed.filename}
+                                    className="max-h-full max-w-full rounded-[4px] object-contain"
+                                />
+                            )}
+                            {[-1, 1].map((d) => (
+                                <button
+                                    key={d}
+                                    type="button"
+                                    onClick={() =>
+                                        setViewing((i) =>
+                                            i === null ? i : i + d,
+                                        )
+                                    }
+                                    disabled={
+                                        viewing === null ||
+                                        viewing + d < 0 ||
+                                        viewing + d >= total
+                                    }
+                                    aria-label={
+                                        d < 0 ? 'Foto anterior' : 'Próxima foto'
+                                    }
+                                    className={cn(
+                                        'absolute top-1/2 flex size-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-0',
+                                        d < 0
+                                            ? 'left-2 sm:left-4'
+                                            : 'right-2 sm:right-4',
+                                    )}
+                                >
+                                    <Icon
+                                        name={
+                                            d < 0
+                                                ? 'chevron-left'
+                                                : 'chevron-right'
+                                        }
+                                        size={22}
+                                    />
+                                </button>
+                            ))}
+                        </div>
+                    </Dialog.Content>
+                </Dialog.Portal>
+            </Dialog.Root>
         </>
     );
 }
