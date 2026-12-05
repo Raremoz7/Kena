@@ -39,11 +39,11 @@ function TierProgress({
 
     return (
         <div className="rounded-card border border-border bg-surface-2/60 p-4">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col gap-2">
                 <p className="font-body text-sm font-semibold text-foreground">
                     {quote.next ? 'Preço de pacote' : 'Preço de pacote ativado'}
                 </p>
-                <ul className="flex gap-1.5">
+                <ul className="flex flex-wrap gap-1.5">
                     {tiers.map((t) => (
                         <li
                             key={t.minQty}
