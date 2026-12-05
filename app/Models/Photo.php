@@ -54,9 +54,9 @@ class Photo extends Model
     }
 
     /**
-     * Ambiente da foto, deduzido do nome da pasta/turma (photo_groups.name), pois
-     * não há coluna própria: 0 Ensaio (estúdio), 1 Apresentação (palco e turmas),
-     * 2 Bastidor, 3 sem ambiente (sem pasta).
+     * Ambiente da foto: 0 Ensaio (estúdio), 1 Apresentação (palco), 2 Bastidor.
+     * Não há coluna própria: vem do nome da pasta/turma (photo_groups.name) ou,
+     * quando a importação não tem pastas, do nome do arquivo. Sem pista, é palco.
      */
     public const ENV_STUDIO = 0;
 
@@ -64,24 +64,33 @@ class Photo extends Model
 
     public const ENV_BACKSTAGE = 2;
 
-    public const ENV_NONE = 3;
+    private const ENV_KEYWORDS = [
+        self::ENV_STUDIO => ['studio', 'est_dio', 'ensaio'],
+        self::ENV_BACKSTAGE => ['bastidor', 'backstage', 'camarim'],
+    ];
 
     /**
-     * Ordena por ambiente (Ensaio, Apresentação, Bastidor, sem ambiente) e, dentro
-     * de cada um, pela posição de importação. Feito em SQL para valer com paginação.
+     * Ordena por ambiente (Ensaio, Apresentação, Bastidor) e, dentro de cada um,
+     * pela posição de importação. Feito em SQL para valer com paginação.
      *
      * @param  Builder<Photo>  $query
      */
     public function scopeOrderedByEnvironment(Builder $query): void
     {
-        $name = 'lower(g.name)';
-        $rank = '(select case'
-            ." when {$name} like '%ensaio%' or {$name} like '%est_dio%' or {$name} like '%estudio%' then ".self::ENV_STUDIO
-            ." when {$name} like '%bastidor%' or {$name} like '%backstage%' or {$name} like '%camarim%' then ".self::ENV_BACKSTAGE
-            .' else '.self::ENV_STAGE.' end from photo_groups g where g.id = photos.photo_group_id)';
+        $group = "lower(coalesce((select g.name from photo_groups g where g.id = photos.photo_group_id), ''))";
+        $file = 'lower(photos.filename)';
+        $case = 'case';
+        foreach (self::ENV_KEYWORDS as $env => $words) {
+            $likes = [];
+            foreach ($words as $w) {
+                $likes[] = "{$group} like '%{$w}%' or {$file} like '%{$w}%'";
+            }
+            $case .= ' when '.implode(' or ', $likes).' then '.$env;
+        }
+        $case .= ' else '.self::ENV_STAGE.' end';
 
         $query->reorder()
-            ->orderByRaw("coalesce({$rank}, ".self::ENV_NONE.')')
+            ->orderByRaw($case)
             ->orderBy('photos.position')
             ->orderBy('photos.id');
     }
