@@ -19,6 +19,7 @@ interface PhotoRow {
     thumb: string;
     group: string | null;
     people: string[];
+    hidden: boolean;
     forSale: boolean;
     suggestions: number;
 }
@@ -149,6 +150,7 @@ export default function PhotoPhotos({
     forSaleCount,
     suggestedCount,
     hiddenPersonCount,
+    hiddenCount,
     hideUntagged,
     totalCount,
 }: {
@@ -165,6 +167,7 @@ export default function PhotoPhotos({
     forSaleCount: number;
     suggestedCount: number;
     hiddenPersonCount: number;
+    hiddenCount: number;
     hideUntagged: boolean;
     totalCount: number;
 }) {
@@ -172,6 +175,20 @@ export default function PhotoPhotos({
     const running = isRunning(drive);
     const [savingHidden, setSavingHidden] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
+    const [busyPhoto, setBusyPhoto] = useState<number | null>(null);
+
+    function setHidden(photo: PhotoRow, hidden: boolean) {
+        router.put(
+            `/painel/fotos/foto/${photo.id}/venda`,
+            { hidden },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => setBusyPhoto(photo.id),
+                onFinish: () => setBusyPhoto(null),
+            },
+        );
+    }
     const current: Query = { turma, mostrar, pessoas: selectedPeople };
     const filtering =
         turma !== '' || mostrar !== '' || selectedPeople.length > 0;
@@ -314,7 +331,7 @@ export default function PhotoPhotos({
                                     {totalCount}
                                 </span>
                             </Chip>
-                            {hideUntagged && (
+                            {(hideUntagged || hiddenCount > 0) && (
                                 <Chip
                                     href={href({ mostrar: 'avenda' })}
                                     active={mostrar === 'avenda'}
@@ -325,7 +342,7 @@ export default function PhotoPhotos({
                                     </span>
                                 </Chip>
                             )}
-                            {hideUntagged && (
+                            {(hideUntagged || hiddenCount > 0) && (
                                 <Chip
                                     href={href({ mostrar: 'fora' })}
                                     active={mostrar === 'fora'}
@@ -513,6 +530,30 @@ export default function PhotoPhotos({
                                                     ? 'Ninguém marcado'
                                                     : photo.people.join(', ')}
                                             </p>
+                                            {photo.hidden || photo.forSale ? (
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        busyPhoto === photo.id
+                                                    }
+                                                    onClick={() =>
+                                                        setHidden(
+                                                            photo,
+                                                            !photo.hidden,
+                                                        )
+                                                    }
+                                                    className="mt-1 font-body text-xs font-semibold text-accent-text underline-offset-4 hover:underline disabled:opacity-50"
+                                                >
+                                                    {photo.hidden
+                                                        ? 'Colocar à venda'
+                                                        : 'Tirar da venda'}
+                                                </button>
+                                            ) : (
+                                                <p className="mt-1 font-body text-[11px] text-faint">
+                                                    Fora da venda: sem criança
+                                                    marcada
+                                                </p>
+                                            )}
                                         </div>
                                     </li>
                                 ))}
