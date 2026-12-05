@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Kena\Concerns\MakesKenaData;
 use Tests\TestCase;
 
-/** Ordem da galeria por ambiente: Ensaio, Apresentação, Bastidor, pela pasta ou pelo nome do arquivo. */
+/** Ordem da galeria por ambiente: Apresentação, Bastidor, Ensaio, pela pasta ou pelo nome do arquivo. */
 class PhotoEnvironmentOrderTest extends TestCase
 {
     use MakesKenaData;
@@ -41,11 +41,11 @@ class PhotoEnvironmentOrderTest extends TestCase
         $make('camarim-1.jpg', null, 0);
 
         $this->assertSame(
-            ['estudio', 'Fotos Studio - 14-11-1.jpg', 'sem', 'palco1', 'palco2', 'camarim-1.jpg', 'bastidor'],
+            ['sem', 'palco1', 'palco2', 'camarim-1.jpg', 'bastidor', 'estudio', 'Fotos Studio - 14-11-1.jpg'],
             $gallery->photosForSale()->pluck('filename')->all(),
         );
         $this->assertSame(
-            ['estudio', 'Fotos Studio - 14-11-1.jpg', 'sem', 'palco1', 'palco2', 'camarim-1.jpg', 'bastidor'],
+            ['sem', 'palco1', 'palco2', 'camarim-1.jpg', 'bastidor', 'estudio', 'Fotos Studio - 14-11-1.jpg'],
             $gallery->photos()->orderedByEnvironment()->paginate(10)->pluck('filename')->all(),
         );
     }
