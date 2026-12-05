@@ -263,6 +263,11 @@ class PhotoFaceRecognitionTest extends TestCase
             {
                 return [new DetectedFace([0.1, 0.1, 0.2, 0.2], 0.9, base64_encode(pack('g*', ...array_fill(0, 512, 0.0))))];
             }
+
+            public function sharpness(string $path, array $boxes): array
+            {
+                return array_fill(0, count($boxes), null);
+            }
         });
 
         $this->post($url)->assertSessionHasNoErrors();

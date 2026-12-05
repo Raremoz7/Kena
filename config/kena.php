@@ -83,6 +83,14 @@ return [
         ],
         // Fila dos jobs longos de fotos (config/queue.php "photos"). Nos testes, a padrão.
         'queue_connection' => env('PHOTOS_QUEUE_CONNECTION', env('QUEUE_CONNECTION') === 'sync' ? 'sync' : 'photos'),
+        // "Em destaque" x "também aparece" (galeria publica, ao filtrar por crianca): um rosto
+        // marcado so conta como destaque se for grande, nitido e bem detectado. Marcacao manual
+        // sempre conta. Area e fracao da imagem (0,0025 = 0,25%). Sem min_sharpness, nitidez nao conta.
+        'prominence' => [
+            'min_area' => (float) env('KENA_PROMINENCE_MIN_AREA', 0.0025),
+            'min_det' => (float) env('KENA_PROMINENCE_MIN_DET', 0.6),
+            'min_sharpness' => env('KENA_PROMINENCE_MIN_SHARPNESS') !== null ? (float) env('KENA_PROMINENCE_MIN_SHARPNESS') : null,
+        ],
         // Reconhecimento facial local (scripts/faces). Sem o Python configurado, a importação só não marca rostos.
         'faces' => [
             'python' => env('KENA_FACES_PYTHON'),

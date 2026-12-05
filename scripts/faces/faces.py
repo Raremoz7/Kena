@@ -9,7 +9,10 @@ caminhos de imagem, um por linha, no stdin (opcional: TAB + caminho de um
 JPEG a gravar com a imagem já girada), e responde uma linha JSON por imagem:
 
   {"path": "...", "width": 6000, "height": 4000,
-   "faces": [{"box": [x, y, w, h], "score": 0.83, "embedding": "<base64 float32 x512>"}]}
+   "faces": [{"box": [x, y, w, h], "score": 0.83, "sharpness": 142.3, "embedding": "<base64 float32 x512>"}]}
+
+Linha "@sharp<TAB>caminho<TAB>[[x,y,w,h],...]" só mede a nitidez de caixas já conhecidas
+(backfill, sem reconhecer de novo) e responde {"path": "...", "sharpness": [142.3, null, ...]}.
 
 `box` vem em fração da imagem (0 a 1), já com a orientação EXIF aplicada.
 Erro de leitura vira {"path": "...", "error": "..."} e o lote continua.
@@ -64,6 +67,40 @@ def read_image(path):
     return np.asarray(img)[:, :, ::-1].copy(), width, height
 
 
+def face_sharpness(bgr, box):
+    """
+    Nitidez do recorte do rosto: variância do laplaciano num cinza de 64x64.
+    O tamanho fixo tira o efeito do tamanho do rosto (quem cuida disso é a área);
+    sobra o foco. Rosto desfocado fica perto de 0; rosto nítido, centenas.
+    """
+    h, w = bgr.shape[:2]
+    x, y, bw, bh = box
+    x1, y1 = max(0, int(x * w)), max(0, int(y * h))
+    x2, y2 = min(w, int((x + bw) * w)), min(h, int((y + bh) * h))
+    if x2 - x1 < 4 or y2 - y1 < 4:
+        return None
+    crop = bgr[y1:y2, x1:x2].astype(np.float32)
+    gray = 0.114 * crop[:, :, 0] + 0.587 * crop[:, :, 1] + 0.299 * crop[:, :, 2]
+    small = np.asarray(
+        Image.fromarray(gray.clip(0, 255).astype(np.uint8)).resize((64, 64), Image.LANCZOS),
+        dtype=np.float32,
+    )
+    lap = (
+        -4.0 * small[1:-1, 1:-1]
+        + small[:-2, 1:-1]
+        + small[2:, 1:-1]
+        + small[1:-1, :-2]
+        + small[1:-1, 2:]
+    )
+    return round(float(lap.var()), 2)
+
+
+def analyse_sharpness(path, boxes):
+    """Só mede a nitidez de rostos já achados (caixas em fração da imagem), sem reconhecer nada."""
+    bgr, _, _ = read_image(path)
+    return {"path": path, "sharpness": [face_sharpness(bgr, b) for b in boxes]}
+
+
 def analyse(app, path, jpeg_out=None):
     bgr, width, height = read_image(path)
     if jpeg_out:
@@ -84,6 +121,7 @@ def analyse(app, path, jpeg_out=None):
             {
                 "box": [round(x1 / w, 5), round(y1 / h, 5), round((x2 - x1) / w, 5), round((y2 - y1) / h, 5)],
                 "score": round(float(face.det_score), 4),
+                "sharpness": face_sharpness(bgr, [x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h]),
                 "embedding": base64.b64encode(emb.tobytes()).decode("ascii"),
             }
         )
@@ -102,6 +140,15 @@ def main():
     for line in sys.stdin:
         line = line.rstrip("\n")
         if not line.strip():
+            continue
+        if line.startswith("@sharp\t"):
+            _, path, boxes = line.split("\t", 2)
+            try:
+                out = analyse_sharpness(path, json.loads(boxes))
+            except Exception as e:  # noqa: BLE001
+                out = {"path": path, "error": str(e)[:300]}
+            out_stream.write(json.dumps(out) + "\n")
+            out_stream.flush()
             continue
         path, _, jpeg_out = line.partition("\t")
         try:

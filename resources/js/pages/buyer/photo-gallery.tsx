@@ -205,6 +205,32 @@ export default function PhotoGalleryPage({
     );
     const quote = quotePhotos(cartPhotos.length, tiers);
     const notInCart = visible.filter((p) => !cart.has(p.id));
+
+    // Filtrando por criança: primeiro as fotos em que ela é destaque; as em que está
+    // só ao fundo ficam recolhidas logo abaixo. Nenhuma sai da venda.
+    const twoLevels = selectedPeople.length > 0 && !untagged;
+    const [featured, alsoAppears] = useMemo(() => {
+        if (!twoLevels) {
+            return [visible, [] as GalleryPhoto[]];
+        }
+
+        const main: GalleryPhoto[] = [];
+        const rest: GalleryPhoto[] = [];
+
+        for (const p of visible) {
+            const standsOut = p.people.some(
+                (id) =>
+                    selectedPeople.includes(id) &&
+                    !(p.background ?? []).includes(id),
+            );
+            (standsOut ? main : rest).push(p);
+        }
+
+        return [main, rest];
+    }, [visible, twoLevels, selectedPeople]);
+    const [alsoOpen, setAlsoOpen] = useState(false);
+    const showAlso = alsoOpen || featured.length === 0;
+    const shown = showAlso ? [...featured, ...alsoAppears] : featured;
     const filtering = selectedPeople.length > 0 || groupId !== null || untagged;
 
     useEffect(() => {
@@ -513,12 +539,65 @@ export default function PhotoGalleryPage({
                         </button>
                     </div>
                 ) : (
-                    <PhotoGrid
-                        photos={visible}
-                        isInCart={cart.has}
-                        onOpen={setViewing}
-                        onToggleCart={cart.toggle}
-                    />
+                    <>
+                        {featured.length > 0 && (
+                            <>
+                                {alsoAppears.length > 0 && (
+                                    <h2 className="mb-3 font-body text-sm font-semibold text-foreground">
+                                        Em destaque
+                                    </h2>
+                                )}
+                                <PhotoGrid
+                                    photos={featured}
+                                    isInCart={cart.has}
+                                    onOpen={setViewing}
+                                    onToggleCart={cart.toggle}
+                                />
+                            </>
+                        )}
+                        {alsoAppears.length > 0 && (
+                            <section
+                                className="mt-8"
+                                aria-label="Também aparece"
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => setAlsoOpen((cur) => !cur)}
+                                    aria-expanded={showAlso}
+                                    disabled={featured.length === 0}
+                                    className="mb-3 inline-flex items-center gap-2 font-body text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                >
+                                    <Icon
+                                        name="chevron-right"
+                                        size={16}
+                                        className={cn(
+                                            'transition-transform',
+                                            showAlso && 'rotate-90',
+                                        )}
+                                    />
+                                    {selectedPeople.length === 1
+                                        ? `${firstName(selectedNames[0] ?? '')} também aparece`
+                                        : 'Também aparecem'}
+                                    <span className="font-normal text-faint tabular-nums">
+                                        {alsoAppears.length}
+                                    </span>
+                                    <span className="font-normal text-muted-foreground">
+                                        ao fundo, pequena ou desfocada
+                                    </span>
+                                </button>
+                                {showAlso && (
+                                    <PhotoGrid
+                                        photos={alsoAppears}
+                                        isInCart={cart.has}
+                                        onOpen={(i) =>
+                                            setViewing(featured.length + i)
+                                        }
+                                        onToggleCart={cart.toggle}
+                                    />
+                                )}
+                            </section>
+                        )}
+                    </>
                 )}
 
                 {selectedPeople.length > 0 && visible.length > 0 && (
@@ -530,7 +609,7 @@ export default function PhotoGalleryPage({
             </div>
 
             <PhotoLightbox
-                photos={visible}
+                photos={shown}
                 index={viewing}
                 onIndexChange={setViewing}
                 peopleById={peopleById}
