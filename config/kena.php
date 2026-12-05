@@ -90,6 +90,11 @@ return [
             'auto_threshold' => (float) env('KENA_FACES_AUTO', 0.45),
             'auto_margin' => (float) env('KENA_FACES_MARGIN', 0.10),
             'suggest_threshold' => (float) env('KENA_FACES_SUGGEST', 0.32),
+            // Rostos já certos viram referências extras da criança: semelhança mínima de um rosto
+            // automático para valer como referência, quantas por criança e máximo de rodadas.
+            'trust_threshold' => (float) env('KENA_FACES_TRUST', 0.55),
+            'max_extra_refs' => (int) env('KENA_FACES_EXTRA_REFS', 8),
+            'rounds' => (int) env('KENA_FACES_ROUNDS', 3),
             // Rostos sem criança da lista: semelhança para cair no mesmo grupo, largura mínima
             // do rosto (fração da foto, corta a plateia ao fundo) e fotos mínimas por grupo.
             'cluster_threshold' => (float) env('KENA_FACES_CLUSTER', 0.5),

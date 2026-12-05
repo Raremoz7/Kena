@@ -101,7 +101,7 @@ class PhotoFaceRecognitionTest extends TestCase
         $p2 = $this->photo('2.jpg');
         $p3 = $this->photo('3.jpg');
         $this->face($p1, self::vec(1, 0.7));   // Ana, certeza
-        $this->face($p2, self::vec(2, 0.38));  // Bia, sugestão
+        $this->face($p2, self::vec(2, 0.38, 501));  // Bia, sugestão
         $this->face($p3, self::vec(3, 1.0));   // ninguém da lista
 
         $result = app(FaceMatcher::class)->match($this->gallery);
@@ -156,7 +156,7 @@ class PhotoFaceRecognitionTest extends TestCase
         $p1 = $this->photo('1.jpg');
         $p2 = $this->photo('2.jpg');
         $f1 = $this->face($p1, self::vec(1, 0.4));
-        $f2 = $this->face($p2, self::vec(1, 0.4));
+        $f2 = $this->face($p2, self::vec(1, 0.4, 501));
         app(FaceMatcher::class)->match($this->gallery);
 
         $this->actingAs($this->panel, 'painel');
@@ -179,7 +179,7 @@ class PhotoFaceRecognitionTest extends TestCase
         $p2 = $this->photo('2.jpg');
         $this->photo('3.jpg');
         $this->face($p1, self::vec(1, 0.9));
-        $this->face($p2, self::vec(1, 0.4));
+        $this->face($p2, self::vec(1, 0.4, 501));
         app(FaceMatcher::class)->match($this->gallery);
 
         $this->actingAs($this->panel, 'painel')
@@ -341,5 +341,50 @@ class PhotoFaceRecognitionTest extends TestCase
         $this->assertSame(2, PhotoFace::where('status', PhotoFace::IGNORED)->count());
 
         $this->post("/painel/fotos/{$this->event->id}/desconhecidos/1/ignorar")->assertNotFound();
+    }
+
+    public function test_certain_faces_become_extra_references_for_the_rest(): void
+    {
+        $ana = $this->child('Ana', 1);
+        $p1 = $this->photo('1.jpg');
+        $p2 = $this->photo('2.jpg');
+        $this->face($p1, self::vec(1, 0.7)); // certeza pela referência
+        // Parecido com o rosto acima (0,89), mas só 0,3 da foto de referência: sozinho não passava.
+        $this->face($p2, self::vec(1, 0.3));
+
+        $result = app(FaceMatcher::class)->match($this->gallery);
+
+        $this->assertSame([[$p1->id, 'auto'], [$p2->id, 'auto']], $this->tagged($ana));
+        $this->assertSame(2, $result['auto']);
+    }
+
+    public function test_rejected_face_never_serves_as_reference(): void
+    {
+        $ana = $this->child('Ana', 1);
+        $p1 = $this->photo('1.jpg');
+        $p2 = $this->photo('2.jpg');
+        $bad = $this->face($p1, self::vec(1, 0.7));
+        $bad->update(['status' => PhotoFace::REJECTED]);
+        $this->face($p2, self::vec(1, 0.3));
+
+        app(FaceMatcher::class)->match($this->gallery);
+
+        $this->assertSame([], $this->tagged($ana));
+    }
+
+    public function test_dry_run_reports_changes_without_saving(): void
+    {
+        $ana = $this->child('Ana', 1);
+        $p1 = $this->photo('1.jpg');
+        $p2 = $this->photo('2.jpg');
+        $this->face($p1, self::vec(1, 0.7));
+        $this->face($p2, self::vec(1, 0.3));
+
+        $result = app(FaceMatcher::class)->match($this->gallery, true);
+
+        $this->assertSame(2, $result['new_auto']);
+        $this->assertSame(2, $result['unknown_resolved']);
+        $this->assertSame([], $this->tagged($ana));
+        $this->assertSame(0, PhotoFace::whereNotNull('status')->count());
     }
 }
