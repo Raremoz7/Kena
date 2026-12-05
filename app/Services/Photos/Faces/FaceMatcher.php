@@ -67,10 +67,11 @@ final class FaceMatcher
             $added = false;
             foreach ($winner as $faceId) {
                 $d = $decisions[$faceId];
-                if ($d['score'] >= $trust && ! isset($pool[$d['person']][$faceId])) {
+                $personId = (int) $d['person'];
+                if ($d['score'] >= $trust && ! isset($pool[$personId][$faceId])) {
                     $vector = self::decode($byId[$faceId]->embedding);
                     if ($vector !== null) {
-                        $pool[$d['person']][$faceId] = $vector;
+                        $pool[$personId][$faceId] = $vector;
                         $added = true;
                     }
                 }
@@ -156,7 +157,7 @@ final class FaceMatcher
         foreach ($rows as $row) {
             $vector = self::decode($row->embedding);
             if ($vector !== null) {
-                $pool[$row->photo_person_id][$row->id] = $vector;
+                $pool[(int) $row->photo_person_id][(int) $row->id] = $vector;
             }
         }
 
@@ -190,6 +191,9 @@ final class FaceMatcher
                         $pickSim = $sim;
                         $pickId = $faceId;
                     }
+                }
+                if ($pickId === null) {
+                    break;
                 }
                 $chosen[] = [$candidates[$pickId], $pickId];
                 unset($candidates[$pickId]);

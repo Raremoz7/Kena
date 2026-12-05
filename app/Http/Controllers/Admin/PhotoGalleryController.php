@@ -476,22 +476,46 @@ class PhotoGalleryController extends Controller
         $groupCounts = $gallery->photos()->reorder()->selectRaw('photo_group_id, count(*) as total')
             ->groupBy('photo_group_id')->pluck('total', 'photo_group_id');
 
-        $filter = (string) $request->query('turma', '');
+        $turma = (string) $request->query('turma', '');
+        $turma = $turma === 'sem' || ctype_digit($turma) ? $turma : '';
+        $mostrar = (string) $request->query('mostrar', '');
+        $mostrar = in_array($mostrar, ['avenda', 'fora', 'ninguem', 'sugestoes', 'oculta'], true) ? $mostrar : '';
+        $selected = collect(explode(',', (string) $request->query('pessoas', '')))
+            ->filter(fn (string $v): bool => ctype_digit($v))
+            ->map(fn (string $v): int => (int) $v)->unique()->values()->all();
 
-        // Fotos sem criança marcada (pés, palco): quem está escondido do filtro não conta.
-        $untagged = fn ($q) => $q->whereDoesntHave('people', fn ($p) => $p->where('hidden', false));
+        $hideUntagged = (bool) $gallery->hide_untagged;
+        $peopleTable = (new PhotoPerson)->getTable();
+
+        // Pessoa escondida (ex.: a organizadora) não conta como criança marcada.
+        $visible = fn ($p) => $p->where('hidden', false);
+        $untagged = fn ($q) => $q->whereDoesntHave('people', $visible);
+
         $untaggedCount = $untagged($gallery->photos())->count();
+        $forSaleCount = $gallery->photosForSale()->count();
+        $suggestedCount = $gallery->photos()->whereHas('faces', fn ($f) => $f->where('status', PhotoFace::SUGGESTED))->count();
+        $hiddenPersonCount = $gallery->photos()->whereHas('people', fn ($p) => $p->where('hidden', true))->count();
 
-        $query = $gallery->photos()->with(['group:id,name', 'people:id,name']);
-        if ($filter === 'ninguem') {
-            $untagged($query);
-        } elseif ($filter === 'sem') {
+        $query = $gallery->photos()
+            ->with(['group:id,name', 'people:id,name,hidden'])
+            ->withCount(['faces as suggested_count' => fn ($f) => $f->where('status', PhotoFace::SUGGESTED)]);
+
+        if ($turma === 'sem') {
             $query->whereNull('photo_group_id');
-        } elseif (ctype_digit($filter)) {
-            $query->where('photo_group_id', (int) $filter);
-        } else {
-            $filter = '';
+        } elseif ($turma !== '') {
+            $query->where('photo_group_id', (int) $turma);
         }
+        if ($selected !== []) {
+            $query->whereHas('people', fn ($p) => $p->whereIn($peopleTable.'.id', $selected));
+        }
+        match ($mostrar) {
+            'avenda' => $hideUntagged ? $query->whereHas('people', $visible) : null,
+            'fora' => $hideUntagged ? $untagged($query) : $query->whereRaw('1 = 0'),
+            'ninguem' => $untagged($query),
+            'sugestoes' => $query->whereHas('faces', fn ($f) => $f->where('status', PhotoFace::SUGGESTED)),
+            'oculta' => $query->whereHas('people', fn ($p) => $p->where('hidden', true)),
+            default => null,
+        };
 
         $photos = $query->paginate(self::PHOTOS_PER_PAGE)->withQueryString()
             ->through(fn (Photo $p): array => [
@@ -500,14 +524,29 @@ class PhotoGalleryController extends Controller
                 'thumb' => PhotoImageUrl::photo($p->id, 'thumb'),
                 'group' => $p->group?->name,
                 'people' => $p->people->pluck('name')->values(),
+                'forSale' => ! $hideUntagged || $p->people->contains(fn (PhotoPerson $x): bool => ! $x->hidden),
+                'suggestions' => (int) $p->getAttribute('suggested_count'),
             ]);
+
+        $people = $gallery->people()->withCount('photos')->get()
+            ->filter(fn (PhotoPerson $p): bool => $p->photos_count > 0)
+            ->map(fn (PhotoPerson $p): array => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'face' => $p->face_path ? PhotoImageUrl::face($p) : null,
+                'count' => (int) $p->photos_count,
+                'hidden' => (bool) $p->hidden,
+            ])->values();
 
         return Inertia::render('admin/photo-photos', [
             'shell' => $this->shell($event, $gallery),
             // Galeria vazia: o estado vazio importa direto do Drive, sem passar pelos ajustes.
             'drive' => $this->driveState($gallery, $drive),
             'photos' => $photos,
-            'filter' => $filter,
+            'turma' => $turma,
+            'mostrar' => $mostrar,
+            'selectedPeople' => $selected,
+            'people' => $people,
             'groups' => $groups->map(fn ($g): array => [
                 'id' => $g->id,
                 'name' => $g->name,
@@ -515,7 +554,10 @@ class PhotoGalleryController extends Controller
             ])->values(),
             'noGroupCount' => (int) ($groupCounts[''] ?? 0),
             'untaggedCount' => $untaggedCount,
-            'hideUntagged' => (bool) $gallery->hide_untagged,
+            'forSaleCount' => $forSaleCount,
+            'suggestedCount' => $suggestedCount,
+            'hiddenPersonCount' => $hiddenPersonCount,
+            'hideUntagged' => $hideUntagged,
             'totalCount' => (int) $groupCounts->sum(),
         ]);
     }

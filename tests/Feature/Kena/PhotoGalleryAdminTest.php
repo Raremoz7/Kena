@@ -5,6 +5,7 @@ namespace Tests\Feature\Kena;
 use App\Models\Event;
 use App\Models\PanelUser;
 use App\Models\Photo;
+use App\Models\PhotoFace;
 use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
 use App\Models\User;
@@ -352,10 +353,45 @@ class PhotoGalleryAdminTest extends TestCase
         $this->actingAs($this->organizer(), 'painel');
 
         $this->get(route('admin.photos.photos', ['event' => $gallery->event, 'turma' => $group->id]))
-            ->assertInertia(fn ($page) => $page->has('photos.data', 1)->where('filter', (string) $group->id));
+            ->assertInertia(fn ($page) => $page->has('photos.data', 1)->where('turma', (string) $group->id));
         $this->get(route('admin.photos.photos', ['event' => $gallery->event, 'turma' => 'sem']))
             ->assertInertia(fn ($page) => $page->has('photos.data', 1)->where('noGroupCount', 1));
         $this->get(route('admin.photos.photos', $gallery->event))
             ->assertInertia(fn ($page) => $page->has('photos.data', 2)->where('totalCount', 2));
+    }
+
+    public function test_photos_tab_filters_by_person_status_and_hidden_ones(): void
+    {
+        $gallery = $this->gallery();
+        $gallery->update(['hide_untagged' => true]);
+        $ana = $this->person($gallery, 'Ana');
+        $org = $this->person($gallery, 'Organizadora');
+        $org->update(['hidden' => true]);
+
+        $withAna = $this->photo($gallery, 'ana.jpg');
+        $onlyOrg = $this->photo($gallery, 'org.jpg');
+        $nobody = $this->photo($gallery, 'ninguem.jpg');
+        $withAna->people()->attach($ana->id, ['source' => 'manual']);
+        $onlyOrg->people()->attach($org->id, ['source' => 'manual']);
+        PhotoFace::create([
+            'photo_id' => $nobody->id, 'box' => [0.4, 0.3, 0.1, 0.1], 'embedding' => 'x', 'det_score' => 0.9,
+            'photo_person_id' => $ana->id, 'status' => PhotoFace::SUGGESTED,
+        ]);
+
+        $this->actingAs($this->organizer(), 'painel');
+        $url = route('admin.photos.photos', $gallery->event);
+
+        $this->get($url)->assertInertia(fn ($p) => $p
+            ->has('photos.data', 3)
+            ->where('forSaleCount', 1)
+            ->where('suggestedCount', 1)
+            ->where('hiddenPersonCount', 1)
+            ->where('untaggedCount', 2)
+            ->has('people', 2));
+        $this->get($url.'?mostrar=fora')->assertInertia(fn ($p) => $p->has('photos.data', 2));
+        $this->get($url.'?mostrar=avenda')->assertInertia(fn ($p) => $p->has('photos.data', 1)->where('photos.data.0.forSale', true));
+        $this->get($url.'?mostrar=sugestoes')->assertInertia(fn ($p) => $p->has('photos.data', 1)->where('photos.data.0.suggestions', 1));
+        $this->get($url.'?mostrar=oculta')->assertInertia(fn ($p) => $p->has('photos.data', 1));
+        $this->get($url.'?pessoas='.$ana->id)->assertInertia(fn ($p) => $p->has('photos.data', 1)->where('selectedPeople', [$ana->id]));
     }
 }
