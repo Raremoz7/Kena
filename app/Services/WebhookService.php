@@ -47,6 +47,19 @@ class WebhookService
         $record->update(['processed_at' => now()]);
     }
 
+    /**
+     * IPN (formato antigo): o `id` da query é o do PAGAMENTO, não o de um evento.
+     * Não passa por WebhookEvent, senão a 2ª IPN do mesmo pagamento (ex.: aprovado
+     * e depois estornado) seria descartada como já processada. Reconciliar é
+     * idempotente (consulta o estado atual na API e PaymentService::sync()).
+     */
+    public function handleMercadoPagoIpn(string $paymentId): void
+    {
+        if ($paymentId !== '') {
+            $this->reconcile($paymentId);
+        }
+    }
+
     private function reconcile(string $gatewayPaymentId): bool
     {
         $payment = Payment::where('gateway_payment_id', $gatewayPaymentId)->first();
