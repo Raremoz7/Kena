@@ -2,6 +2,7 @@
 
 namespace App\Services\Photos;
 
+use App\Jobs\WarmPurchasedOriginals;
 use App\Mail\PhotosReadyMail;
 use App\Models\Order;
 use App\Models\OrderPhoto;
@@ -140,9 +141,28 @@ class PhotoOrderService
             if (filled($order->user->email)) {
                 Mail::to($order->user->email)->queue(new PhotosReadyMail($order));
             }
+            $this->warmOriginals($order);
         }
 
         return $outcome;
+    }
+
+    /**
+     * Enfileira o aquecimento do cache dos originais comprados, em lotes
+     * pequenos na fila padrão. Falha ao enfileirar nunca atrapalha o pedido.
+     */
+    private function warmOriginals(Order $order): void
+    {
+        try {
+            $ids = $order->photoItems()->whereNotNull('photo_id')->pluck('photo_id')
+                ->map(fn ($id): int => (int) $id)->unique()->values()->all();
+
+            foreach (array_chunk($ids, WarmPurchasedOriginals::BATCH) as $batch) {
+                WarmPurchasedOriginals::dispatch($batch);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Não consegui enfileirar o aquecimento dos originais.', ['order' => $order->id, 'erro' => $e->getMessage()]);
+        }
     }
 
     /**

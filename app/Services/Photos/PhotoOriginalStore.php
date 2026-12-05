@@ -22,4 +22,15 @@ interface PhotoOriginalStore
      * não tem original guardado (ex.: fotos de demonstração).
      */
     public function open(Photo $photo): ?PhotoOriginal;
+
+    /** Garante o original em disco local para a próxima entrega sair rápida. No-op para originais já locais. */
+    public function warm(Photo $photo): bool;
+
+    /**
+     * Aquece várias fotos de uma vez (em paralelo quando o original é remoto).
+     *
+     * @param  iterable<Photo>  $photos
+     * @return array<int, bool> id da foto => aquecida
+     */
+    public function warmMany(iterable $photos): array;
 }

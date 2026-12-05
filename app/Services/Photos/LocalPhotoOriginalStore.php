@@ -30,6 +30,21 @@ class LocalPhotoOriginalStore implements PhotoOriginalStore
         );
     }
 
+    public function warm(Photo $photo): bool
+    {
+        return $this->has($photo);
+    }
+
+    public function warmMany(iterable $photos): array
+    {
+        $result = [];
+        foreach ($photos as $photo) {
+            $result[$photo->id] = $this->warm($photo);
+        }
+
+        return $result;
+    }
+
     /** Caminho real do original, só se existir e estiver dentro da pasta configurada. */
     private function resolve(Photo $photo): ?string
     {

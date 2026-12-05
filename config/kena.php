@@ -77,6 +77,8 @@ return [
         'copyright_holder' => env('KENA_PHOTOS_COPYRIGHT_HOLDER', 'Kena'),
         // Pasta local dos originais (o `original_ref` da foto é o caminho dentro dela).
         'originals_path' => env('KENA_PHOTOS_ORIGINALS_PATH', storage_path('app/private/fotos-originais')),
+        // Cache em disco dos originais baixados do Drive (descartável: o Drive continua sendo a fonte).
+        'originals_cache_path' => env('KENA_PHOTOS_ORIGINALS_CACHE_PATH', storage_path('app/private/originals-cache')),
         // Google Drive: JSON da conta de serviço (caminho absoluto ou relativo à raiz do projeto), fora do git.
         'drive' => [
             'credentials' => env('GOOGLE_DRIVE_CREDENTIALS'),

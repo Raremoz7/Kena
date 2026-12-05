@@ -26,6 +26,26 @@ class RoutingPhotoOriginalStore implements PhotoOriginalStore
         return $this->storeFor($photo)->open($photo);
     }
 
+    public function warm(Photo $photo): bool
+    {
+        return $this->storeFor($photo)->warm($photo);
+    }
+
+    public function warmMany(iterable $photos): array
+    {
+        $drive = [];
+        $result = [];
+        foreach ($photos as $photo) {
+            if (DrivePhotoOriginalStore::handles($photo)) {
+                $drive[] = $photo;
+            } else {
+                $result[$photo->id] = $this->local->warm($photo);
+            }
+        }
+
+        return $result + $this->drive->warmMany($drive);
+    }
+
     private function storeFor(Photo $photo): PhotoOriginalStore
     {
         return DrivePhotoOriginalStore::handles($photo) ? $this->drive : $this->local;
