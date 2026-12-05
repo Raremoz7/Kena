@@ -594,6 +594,7 @@ class PhotoGalleryController extends Controller
                 'preview' => PhotoImageUrl::photo($p->id, 'preview'),
                 'group' => $p->group?->name,
                 'people' => $p->people->pluck('name')->values(),
+                'tags' => $p->people->map(fn (PhotoPerson $x): array => ['id' => $x->id, 'name' => $x->name])->values(),
                 'hidden' => (bool) $p->hidden,
                 'forSale' => ! $p->hidden && (! $hideUntagged || $p->people->contains(fn (PhotoPerson $x): bool => ! $x->hidden)),
                 'suggestions' => (int) $p->getAttribute('suggested_count'),
