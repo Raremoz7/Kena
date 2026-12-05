@@ -126,6 +126,50 @@ class PhotoOriginalsCacheTest extends TestCase
         $this->assertSame([], $this->allFiles());
     }
 
+    public function test_committed_file_is_group_writable_and_readable_by_others(): void
+    {
+        $photo = $this->drivePhoto('f1', 'bytes');
+
+        $original = app(DrivePhotoOriginalStore::class)->open($photo);
+
+        $this->assertSame('0664', substr(sprintf('%o', fileperms($original->path)), -4));
+    }
+
+    public function test_unwritable_cache_falls_back_to_a_temporary_download(): void
+    {
+        $photo = $this->drivePhoto('f1', 'conteudo do drive');
+        // O caminho do cache fica "dentro" de um arquivo: não dá para criar a pasta.
+        $blocker = sys_get_temp_dir().'/kena-bloqueio-'.uniqid();
+        file_put_contents($blocker, 'x');
+        config(['kena.photos.originals_cache_path' => $blocker.'/cache']);
+
+        $original = app(DrivePhotoOriginalStore::class)->open($photo);
+
+        $this->assertNotNull($original);
+        $this->assertTrue($original->temporary);
+        $this->assertSame('conteudo do drive', file_get_contents($original->path));
+        $original->release();
+        $this->assertFileDoesNotExist($original->path);
+        @unlink($blocker);
+    }
+
+    public function test_cached_file_without_read_permission_is_not_served_from_the_cache(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('Root lê qualquer arquivo.');
+        }
+        $photo = $this->drivePhoto('f1', 'versao do drive');
+        $path = $this->cacheFile($photo, 'ilegivel');
+        chmod($path, 0000);
+
+        $this->assertNull(app(DrivePhotoOriginalStore::class)->cachedPath($photo));
+        $original = app(DrivePhotoOriginalStore::class)->open($photo);
+
+        $this->assertNotNull($original);
+        $this->assertSame('versao do drive', file_get_contents($original->path));
+        $this->assertSame(['f1'], $this->downloaded);
+    }
+
     public function test_approved_payment_dispatches_warm_jobs_in_small_batches_on_the_default_queue(): void
     {
         Mail::fake();

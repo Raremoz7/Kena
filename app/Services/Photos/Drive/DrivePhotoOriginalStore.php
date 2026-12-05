@@ -39,12 +39,11 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
 
         $cached = $this->cachedPath($photo);
         if ($cached === null) {
-            if (! $this->warm($photo)) {
-                return null;
-            }
-            $cached = $this->cachedPath($photo);
+            $driveFailed = false;
+            $cached = $this->fill($photo, $driveFailed) ? $this->cachedPath($photo) : null;
             if ($cached === null) {
-                return null;
+                // Problema no cache (permissão, disco): entrega como antes, por um temporário.
+                return $driveFailed ? null : $this->openTemporary($photo);
             }
         } else {
             // Marca o uso: a limpeza apaga o que não é tocado há muito tempo.
@@ -62,7 +61,17 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
     /** Garante o original no cache. Falha (Drive fora, sem permissão no disco) devolve false e não deixa parcial. */
     public function warm(Photo $photo): bool
     {
+        $driveFailed = false;
+
+        return $this->fill($photo, $driveFailed);
+    }
+
+    /** `$driveFailed` fica true quando o problema foi o Drive (e não o cache). */
+    private function fill(Photo $photo, bool &$driveFailed): bool
+    {
         if (! $this->has($photo)) {
+            $driveFailed = true;
+
             return false;
         }
         if ($this->cachedPath($photo) !== null) {
@@ -79,11 +88,36 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
         } catch (DriveException $e) {
             @unlink($destination);
             Log::error('Falha ao baixar o original do Drive.', ['photo' => $photo->id, 'erro' => $e->getMessage()]);
+            $driveFailed = true;
 
             return false;
         }
 
         return $this->commit($photo, $destination);
+    }
+
+    /** Comportamento sem cache: baixa para um temporário que quem entrega apaga depois. */
+    private function openTemporary(Photo $photo): ?PhotoOriginal
+    {
+        Log::warning('Cache de originais indisponível; entregando por arquivo temporário.', ['photo' => $photo->id]);
+
+        $path = tempnam(sys_get_temp_dir(), 'kena-original-');
+
+        try {
+            $this->drive->download($this->fileId($photo), $path);
+        } catch (DriveException $e) {
+            @unlink($path);
+            Log::error('Falha ao baixar o original do Drive.', ['photo' => $photo->id, 'erro' => $e->getMessage()]);
+
+            return null;
+        }
+
+        return new PhotoOriginal(
+            path: $path,
+            downloadName: self::downloadName($photo),
+            mimeType: 'image/jpeg',
+            temporary: true,
+        );
     }
 
     /**
@@ -140,7 +174,7 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
     {
         $path = $this->finalPath($photo);
 
-        return is_file($path) && filesize($path) > 0 ? $path : null;
+        return is_file($path) && is_readable($path) && filesize($path) > 0 ? $path : null;
     }
 
     /** Move o parcial para o lugar final de uma vez (rename atômico), só se tiver conteúdo. */
@@ -153,11 +187,16 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
             return false;
         }
 
-        if (! @rename($partial, $this->finalPath($photo))) {
+        $final = $this->finalPath($photo);
+        if (! @rename($partial, $final)) {
             @unlink($partial);
+            Log::warning('Não consegui mover o original para o cache.', ['photo' => $photo->id]);
 
             return false;
         }
+
+        // tempnam cria 0600: o php-fpm e o worker são usuários diferentes e precisam ler.
+        @chmod($final, 0664);
 
         return true;
     }
@@ -175,8 +214,8 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
     private function partialPath(Photo $photo): ?string
     {
         $dir = dirname($this->finalPath($photo));
-        if (! is_dir($dir) && ! @mkdir($dir, 0775, true) && ! is_dir($dir)) {
-            Log::error('Não consegui criar a pasta do cache de originais.', ['pasta' => $dir]);
+        if (! self::ensureDir($dir)) {
+            Log::warning('Não consegui criar a pasta do cache de originais.', ['pasta' => $dir]);
 
             return null;
         }
@@ -184,6 +223,27 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
         $path = @tempnam($dir, '.partial-');
 
         return $path === false ? null : $path;
+    }
+
+    /** Cria a pasta (e as que faltam acima dela) com setgid e grupo gravável, ignorando a umask. */
+    private static function ensureDir(string $dir): bool
+    {
+        if (is_dir($dir)) {
+            return is_writable($dir);
+        }
+
+        $missing = [];
+        for ($d = $dir; ! is_dir($d) && dirname($d) !== $d; $d = dirname($d)) {
+            array_unshift($missing, $d);
+        }
+        foreach ($missing as $d) {
+            if (! @mkdir($d, 0775) && ! is_dir($d)) {
+                return false;
+            }
+            @chmod($d, 02775);
+        }
+
+        return is_writable($dir);
     }
 
     private function fileId(Photo $photo): string
