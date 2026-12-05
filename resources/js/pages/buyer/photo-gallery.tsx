@@ -604,13 +604,6 @@ export default function PhotoGalleryPage({
                         )}
                     </>
                 )}
-
-                {selectedPeople.length > 0 && visible.length > 0 && (
-                    <p className="mt-8 text-center font-body text-xs text-faint">
-                        Falta alguma? Rostos de costas ou de longe podem não ter
-                        sido reconhecidos. Veja também pela turma.
-                    </p>
-                )}
             </div>
 
             <PhotoLightbox
