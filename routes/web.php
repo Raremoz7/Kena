@@ -252,6 +252,8 @@ Route::middleware(['auth:painel', 'auth.session', 'can-manage'])->group(function
         Route::get('/painel/fotos/{event}/galeria', [AdminPhotoGalleryController::class, 'photos'])->name('admin.photos.photos');
         Route::put('/painel/fotos/pessoas/{person}', [AdminPhotoGalleryController::class, 'renamePerson'])->name('admin.photos.people.rename');
         Route::post('/painel/fotos/pessoas/{person}/unir', [AdminPhotoGalleryController::class, 'mergePerson'])->name('admin.photos.people.merge');
+        Route::get('/painel/fotos/{event}/privacidade', [AdminPhotoGalleryController::class, 'privacy'])->name('admin.photos.privacy');
+        Route::put('/painel/fotos/privacidade/{privacyRequest}', [AdminPhotoGalleryController::class, 'resolvePrivacy'])->whereNumber('privacyRequest')->name('admin.photos.privacy.resolve');
         Route::put('/painel/fotos/pessoas/{person}/filtro', [AdminPhotoGalleryController::class, 'togglePerson'])->name('admin.photos.people.toggle');
         // Reconhecimento facial e conferência por criança
         Route::post('/painel/fotos/{event}/reconhecer-rostos', [AdminPhotoFacesController::class, 'recognize'])->name('admin.photos.faces.recognize');
