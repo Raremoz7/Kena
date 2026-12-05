@@ -4,9 +4,11 @@ namespace App\Services\Photos\Drive;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Throwable;
 
 /**
  * Cliente mínimo da API REST do Google Drive v3 com conta de serviço.
@@ -26,6 +28,12 @@ class DriveClient
     private const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
     private const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+
+    /** Esperas entre tentativas (ms): 3 tentativas no total. */
+    private const RETRY_DELAYS_MS = [500, 1500];
+
+    /** Status que valem nova tentativa (erros transitórios do Google). */
+    private const RETRY_STATUSES = [429, 500, 502, 503, 504];
 
     /** @var array{client_email: string, private_key: string}|null */
     private ?array $credentials = null;
@@ -115,15 +123,21 @@ class DriveClient
         } while ($pageToken);
     }
 
-    /** Baixa o arquivo byte a byte para `$destination` (o XMP chega intacto). */
+    /**
+     * Baixa o arquivo byte a byte para `$destination` (o XMP chega intacto).
+     * Falhas de conexão e 429/5xx são tentadas de novo; o sink reabre o destino
+     * a cada tentativa, e um arquivo parcial é apagado se a última falhar.
+     */
     public function download(string $fileId, string $destination): void
     {
         try {
-            $response = $this->request()
+            $response = $this->retrying($this->request()
                 ->timeout(300)
-                ->withOptions(['sink' => $destination])
+                ->withOptions(['sink' => $destination]))
                 ->get(self::API."/files/{$fileId}", ['alt' => 'media', 'supportsAllDrives' => 'true']);
         } catch (ConnectionException $e) {
+            @unlink($destination);
+
             throw new DriveException('Não consegui falar com o Google Drive: '.$e->getMessage(), previous: $e);
         }
 
@@ -140,7 +154,7 @@ class DriveClient
     private function get(string $path, array $query = []): Response
     {
         try {
-            return $this->request()->get(self::API.$path, $query);
+            return $this->retrying($this->request())->get(self::API.$path, $query);
         } catch (ConnectionException $e) {
             throw new DriveException('Não consegui falar com o Google Drive: '.$e->getMessage(), previous: $e);
         }
@@ -149,6 +163,20 @@ class DriveClient
     private function request(): PendingRequest
     {
         return Http::withToken($this->accessToken())->acceptJson()->timeout(60);
+    }
+
+    /**
+     * Até 3 tentativas no total, só para falha de conexão e 429/5xx. A resposta
+     * final com erro não lança exceção: quem chama trata como já tratava.
+     */
+    private function retrying(PendingRequest $request): PendingRequest
+    {
+        return $request->retry(
+            self::RETRY_DELAYS_MS,
+            when: fn (Throwable $e): bool => $e instanceof ConnectionException
+                || ($e instanceof RequestException && in_array($e->response->status(), self::RETRY_STATUSES, true)),
+            throw: false,
+        );
     }
 
     private function ensureOk(Response $response): void

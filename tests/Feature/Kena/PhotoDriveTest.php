@@ -18,6 +18,7 @@ use App\Services\Photos\PhotoImporter;
 use App\Services\Photos\PhotoOriginalStore;
 use App\Services\Photos\RoutingPhotoOriginalStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -367,6 +368,121 @@ class PhotoDriveTest extends TestCase
         unlink($tmp);
 
         $this->addFile($id, $name, 'image/jpeg', $parent, $body);
+    }
+
+    public function test_download_retries_a_transient_503_and_writes_the_content(): void
+    {
+        $this->fakeDriveFile('f1', Http::sequence()->pushStatus(503)->push('original inteiro'));
+        $destination = $this->tempDownload();
+
+        app(DriveClient::class)->download('f1', $destination);
+
+        $this->assertSame('original inteiro', file_get_contents($destination));
+        $this->assertSame(2, $this->fileRequests('f1'));
+        @unlink($destination);
+    }
+
+    public function test_download_gives_up_after_three_attempts_and_leaves_no_partial_file(): void
+    {
+        $this->fakeDriveFile('f1', Http::sequence()->pushStatus(503)->pushStatus(503)->pushStatus(503));
+        $destination = $this->tempDownload();
+
+        try {
+            app(DriveClient::class)->download('f1', $destination);
+            $this->fail('Era para falhar.');
+        } catch (DriveException $e) {
+            $this->assertStringContainsString('503', $e->getMessage());
+        }
+
+        $this->assertSame(3, $this->fileRequests('f1'));
+        $this->assertFileDoesNotExist($destination);
+    }
+
+    public function test_download_does_not_retry_a_404(): void
+    {
+        $this->fakeDriveFile('f1', Http::sequence()->pushStatus(404));
+        $destination = $this->tempDownload();
+
+        try {
+            app(DriveClient::class)->download('f1', $destination);
+            $this->fail('Era para falhar.');
+        } catch (DriveException $e) {
+            $this->assertStringContainsString('não encontrado', $e->getMessage());
+        }
+
+        $this->assertSame(1, $this->fileRequests('f1'));
+        $this->assertFileDoesNotExist($destination);
+    }
+
+    public function test_download_retries_a_connection_reset_and_writes_the_content(): void
+    {
+        $this->fakeDriveFile('f1', Http::sequence()->pushFailedConnection('cURL error 56: Recv failure: Connection reset by peer')->push('original inteiro'));
+        $destination = $this->tempDownload();
+
+        app(DriveClient::class)->download('f1', $destination);
+
+        $this->assertSame('original inteiro', file_get_contents($destination));
+        $this->assertSame(2, $this->fileRequests('f1'));
+        @unlink($destination);
+    }
+
+    public function test_download_connection_failing_every_time_throws_and_leaves_no_file(): void
+    {
+        $this->fakeDriveFile('f1', Http::sequence()->pushFailedConnection()->pushFailedConnection()->pushFailedConnection());
+        $destination = $this->tempDownload();
+
+        try {
+            app(DriveClient::class)->download('f1', $destination);
+            $this->fail('Era para falhar.');
+        } catch (DriveException $e) {
+            $this->assertStringContainsString('Não consegui falar', $e->getMessage());
+        }
+
+        $this->assertSame(3, $this->fileRequests('f1'));
+        $this->assertFileDoesNotExist($destination);
+    }
+
+    public function test_listing_retries_a_transient_503(): void
+    {
+        $this->freshHttp();
+        Http::fake([
+            'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'token-falso']),
+            'https://www.googleapis.com/drive/v3/files*' => Http::sequence()
+                ->pushStatus(503)
+                ->push(['files' => [['id' => 'f1', 'name' => 'a.jpg', 'mimeType' => 'image/jpeg']]]),
+        ]);
+
+        $files = iterator_to_array(app(DriveClient::class)->children(self::ROOT), false);
+
+        $this->assertSame(['f1'], array_column($files, 'id'));
+        $this->assertCount(2, Http::recorded(fn (Request $r) => str_contains($r->url(), '/drive/v3/files?')));
+    }
+
+    /** Responde ao token e ao download de um arquivo com a sequência dada. */
+    private function fakeDriveFile(string $id, mixed $sequence): void
+    {
+        $this->freshHttp();
+        Http::fake([
+            'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'token-falso']),
+            "https://www.googleapis.com/drive/v3/files/{$id}*" => $sequence,
+        ]);
+    }
+
+    /** Quantas vezes o download do arquivo foi tentado. */
+    private function fileRequests(string $id): int
+    {
+        return Http::recorded(fn (Request $r) => str_contains($r->url(), "/files/{$id}?"))->count();
+    }
+
+    /** O setUp já registra o Drive simulado; uma fábrica nova evita que ele responda antes destes stubs. */
+    private function freshHttp(): void
+    {
+        Http::swap(new Factory);
+    }
+
+    private function tempDownload(): string
+    {
+        return sys_get_temp_dir().'/kena-download-test-'.bin2hex(random_bytes(4));
     }
 
     /** Simula a API REST do Drive: token, metadados, listagem e download. */
