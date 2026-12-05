@@ -129,7 +129,6 @@ class PhotoGalleryController extends Controller
                 'background' => array_values(array_intersect($background[$p->id] ?? [], $visiblePeople[$p->id] ?? [])),
             ]),
             'untaggedCount' => $untagged,
-            'finaleMin' => max(2, (int) config('kena.photos.finale_min', 8)),
             'purchaseUrl' => route('photos.checkout.start', $slug),
             'emailCodeUrl' => route('email-code.send'),
             'ownedIds' => $user !== null

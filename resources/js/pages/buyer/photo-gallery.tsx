@@ -37,8 +37,6 @@ interface Props {
     ownedIds: number[];
     /** Fotos sem nenhuma criança marcada (pés, palco, cenário). */
     untaggedCount: number;
-    /** Quantas crianças marcadas a foto precisa ter para entrar em "Agradecimento". */
-    finaleMin: number;
 }
 
 /** Lê o filtro da URL, para o link compartilhado e o "voltar" abrirem do mesmo jeito. */
@@ -46,10 +44,9 @@ function readFilters(): {
     people: number[];
     group: number | null;
     untagged: boolean;
-    finale: boolean;
 } {
     if (typeof window === 'undefined') {
-        return { people: [], group: null, untagged: false, finale: false };
+        return { people: [], group: null, untagged: false };
     }
 
     const params = new URLSearchParams(window.location.search);
@@ -59,13 +56,11 @@ function readFilters(): {
         .filter((n) => Number.isInteger(n) && n > 0);
     const group = Number(params.get('turma')) || null;
     const untagged = params.get('outras') === '1';
-    const finale = !untagged && params.get('agradecimento') === '1';
 
     return {
-        people: untagged || finale ? [] : people,
+        people: untagged ? [] : people,
         group,
         untagged,
-        finale,
     };
 }
 
@@ -113,7 +108,6 @@ export default function PhotoGalleryPage({
     emailCodeUrl,
     ownedIds,
     untaggedCount,
-    finaleMin,
 }: Props) {
     const { event, tiers } = gallery;
     const [initial] = useState(readFilters);
@@ -123,8 +117,6 @@ export default function PhotoGalleryPage({
     const [groupId, setGroupId] = useState<number | null>(initial.group);
     // "Outras fotos": só as que não têm criança marcada. Exclui o filtro de pessoa.
     const [untagged, setUntagged] = useState(initial.untagged);
-    // "Agradecimento": fotos com muita gente no palco no final. Exclui o filtro de pessoa.
-    const [finale, setFinale] = useState(initial.finale);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [cartOpen, setCartOpen] = useState(false);
     const [viewing, setViewing] = useState<number | null>(null);
@@ -200,18 +192,12 @@ export default function PhotoGalleryPage({
             photos.filter(
                 (p) =>
                     (groupId === null || p.group === groupId) &&
-                    (finale
-                        ? p.people.length >= finaleMin
-                        : untagged
-                          ? p.people.length === 0
-                          : selectedPeople.length === 0 ||
-                            p.people.some((id) => selectedPeople.includes(id))),
+                    (untagged
+                        ? p.people.length === 0
+                        : selectedPeople.length === 0 ||
+                          p.people.some((id) => selectedPeople.includes(id))),
             ),
-        [photos, groupId, selectedPeople, untagged, finale, finaleMin],
-    );
-    const finaleCount = useMemo(
-        () => photos.filter((p) => p.people.length >= finaleMin).length,
-        [photos, finaleMin],
+        [photos, groupId, selectedPeople, untagged],
     );
 
     const cartPhotos = useMemo(
@@ -246,25 +232,20 @@ export default function PhotoGalleryPage({
 
         return [main, rest];
     }, [visible, twoLevels, selectedPeople]);
-    const [alsoOpen, setAlsoOpen] = useState(false);
+    const [alsoOpen, setAlsoOpen] = useState(true);
     const showAlso = alsoOpen || featured.length === 0;
     const shown = showAlso ? [...featured, ...alsoAppears] : featured;
     const filtering =
-        selectedPeople.length > 0 || groupId !== null || untagged || finale;
+        selectedPeople.length > 0 || groupId !== null || untagged;
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         params.delete('pessoas');
         params.delete('turma');
         params.delete('outras');
-        params.delete('agradecimento');
 
         if (untagged) {
             params.set('outras', '1');
-        }
-
-        if (finale) {
-            params.set('agradecimento', '1');
         }
 
         if (selectedPeople.length) {
@@ -281,11 +262,10 @@ export default function PhotoGalleryPage({
             '',
             `${window.location.pathname}${qs ? `?${qs}` : ''}`,
         );
-    }, [selectedPeople, groupId, untagged, finale]);
+    }, [selectedPeople, groupId, untagged]);
 
     function togglePerson(id: number) {
         setUntagged(false);
-        setFinale(false);
         setSelectedPeople((cur) =>
             cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
         );
@@ -295,26 +275,17 @@ export default function PhotoGalleryPage({
         setSelectedPeople([]);
         setGroupId(null);
         setUntagged(false);
-        setFinale(false);
     }
 
     function toggleUntagged() {
         setSelectedPeople([]);
-        setFinale(false);
         setUntagged((cur) => !cur);
-    }
-
-    function toggleFinale() {
-        setSelectedPeople([]);
-        setUntagged(false);
-        setFinale((cur) => !cur);
     }
 
     function filterOnly(id: number) {
         setViewing(null);
         setGroupId(null);
         setUntagged(false);
-        setFinale(false);
         setSelectedPeople([id]);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -471,19 +442,6 @@ export default function PhotoGalleryPage({
                             </span>
                         </Chip>
                     )}
-                    {finaleCount > 0 && (
-                        <Chip active={finale} onClick={toggleFinale}>
-                            Agradecimento
-                            <span
-                                className={cn(
-                                    'text-xs tabular-nums',
-                                    finale ? 'opacity-70' : 'text-faint',
-                                )}
-                            >
-                                {finaleCount}
-                            </span>
-                        </Chip>
-                    )}
                     <span
                         aria-hidden="true"
                         className="h-5 w-px shrink-0 bg-border"
@@ -536,7 +494,6 @@ export default function PhotoGalleryPage({
                             <> com {namesLabel(selectedNames.map(firstName))}</>
                         )}
                         {untagged && <> sem criança marcada</>}
-                        {finale && <> do agradecimento</>}
                         {groupName && <> em {groupName}</>}
                         {filtering && (
                             <button
