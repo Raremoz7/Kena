@@ -525,7 +525,7 @@ class PhotoGalleryController extends Controller
                 'group' => $p->group?->name,
                 'people' => $p->people->pluck('name')->values(),
                 'forSale' => ! $hideUntagged || $p->people->contains(fn (PhotoPerson $x): bool => ! $x->hidden),
-                'suggestions' => (int) $p->suggested_count,
+                'suggestions' => (int) $p->getAttribute('suggested_count'),
             ]);
 
         $people = $gallery->people()->withCount('photos')->get()
