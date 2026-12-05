@@ -247,6 +247,7 @@ Route::middleware(['auth:painel', 'auth.session', 'can-manage'])->group(function
         Route::post('/painel/fotos/{event}/avisar-compradores', [AdminPhotoGalleryController::class, 'notifyBuyers'])->name('admin.photos.notify-buyers');
         Route::post('/painel/fotos/{event}/despublicar', [AdminPhotoGalleryController::class, 'unpublish'])->name('admin.photos.unpublish');
         Route::get('/painel/fotos/{event}/pessoas', [AdminPhotoGalleryController::class, 'people'])->name('admin.photos.people');
+        Route::put('/painel/fotos/foto/{photo}/venda', [AdminPhotoGalleryController::class, 'toggleSale'])->whereNumber('photo')->name('admin.photos.sale');
         Route::put('/painel/fotos/{event}/outras-fotos', [AdminPhotoGalleryController::class, 'hideUntagged'])->name('admin.photos.hide-untagged');
         Route::get('/painel/fotos/{event}/galeria', [AdminPhotoGalleryController::class, 'photos'])->name('admin.photos.photos');
         Route::put('/painel/fotos/pessoas/{person}', [AdminPhotoGalleryController::class, 'renamePerson'])->name('admin.photos.people.rename');

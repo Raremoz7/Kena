@@ -69,6 +69,7 @@ final class FaceScanner
                     'box' => $face->box,
                     'embedding' => $face->embedding,
                     'det_score' => $face->score,
+                    'sharpness' => $face->sharpness,
                 ]);
             }
             $photo->forceFill(['faces_scanned_at' => now()])->save();

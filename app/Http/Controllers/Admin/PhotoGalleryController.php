@@ -456,6 +456,16 @@ class PhotoGalleryController extends Controller
         return back()->with('status', $data['hidden'] ? 'Pessoa escondida do filtro por rosto.' : 'Pessoa de volta ao filtro por rosto.');
     }
 
+    /** Tira uma foto da galeria pública e da venda, ou devolve. A foto continua guardada. */
+    public function toggleSale(Request $request, Photo $photo): RedirectResponse
+    {
+        $data = $request->validate(['hidden' => ['required', 'boolean']]);
+
+        $photo->update(['hidden' => $data['hidden']]);
+
+        return back()->with('status', $data['hidden'] ? 'Foto fora da galeria e da venda.' : 'Foto de volta à galeria e à venda.');
+    }
+
     /** Liga ou desliga a venda das fotos sem criança marcada ("Outras fotos"). */
     public function hideUntagged(Request $request, Event $event): RedirectResponse
     {
@@ -493,6 +503,7 @@ class PhotoGalleryController extends Controller
 
         $untaggedCount = $untagged($gallery->photos())->count();
         $forSaleCount = $gallery->photosForSale()->count();
+        $hiddenCount = $gallery->photos()->where('hidden', true)->count();
         $suggestedCount = $gallery->photos()->whereHas('faces', fn ($f) => $f->where('status', PhotoFace::SUGGESTED))->count();
         $finaleMin = max(2, (int) config('kena.photos.finale_min', 8));
         $finaleCount = $gallery->photos()->whereHas('people', $visible, '>=', $finaleMin)->count();
@@ -511,8 +522,8 @@ class PhotoGalleryController extends Controller
             $query->whereHas('people', fn ($p) => $p->whereIn($peopleTable.'.id', $selected));
         }
         match ($mostrar) {
-            'avenda' => $hideUntagged ? $query->whereHas('people', $visible) : null,
-            'fora' => $hideUntagged ? $untagged($query) : $query->whereRaw('1 = 0'),
+            'avenda' => $query->where('hidden', false)->when($hideUntagged, fn ($q) => $q->whereHas('people', $visible)),
+            'fora' => $query->where(fn ($q) => $q->where('hidden', true)->when($hideUntagged, fn ($q) => $q->orWhereDoesntHave('people', $visible))),
             'ninguem' => $untagged($query),
             'sugestoes' => $query->whereHas('faces', fn ($f) => $f->where('status', PhotoFace::SUGGESTED)),
             'oculta' => $query->whereHas('people', fn ($p) => $p->where('hidden', true)),
@@ -527,7 +538,8 @@ class PhotoGalleryController extends Controller
                 'thumb' => PhotoImageUrl::photo($p->id, 'thumb'),
                 'group' => $p->group?->name,
                 'people' => $p->people->pluck('name')->values(),
-                'forSale' => ! $hideUntagged || $p->people->contains(fn (PhotoPerson $x): bool => ! $x->hidden),
+                'hidden' => (bool) $p->hidden,
+                'forSale' => ! $p->hidden && (! $hideUntagged || $p->people->contains(fn (PhotoPerson $x): bool => ! $x->hidden)),
                 'suggestions' => (int) $p->getAttribute('suggested_count'),
             ]);
 
@@ -558,6 +570,7 @@ class PhotoGalleryController extends Controller
             'noGroupCount' => (int) ($groupCounts[''] ?? 0),
             'untaggedCount' => $untaggedCount,
             'forSaleCount' => $forSaleCount,
+            'hiddenCount' => $hiddenCount,
             'suggestedCount' => $suggestedCount,
             'hiddenPersonCount' => $hiddenPersonCount,
             'finaleCount' => $finaleCount,

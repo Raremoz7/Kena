@@ -13,6 +13,7 @@ final readonly class DetectedFace
         public array $box,
         public float $score,
         public string $embedding,
+        public ?float $sharpness = null,
     ) {}
 
     public function area(): float

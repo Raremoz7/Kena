@@ -127,14 +127,14 @@ class PhotoGallery extends Model
     }
 
     /**
-     * Fotos à venda na galeria pública. Com "Outras fotos" ocultas, só entram
-     * as que têm alguma criança marcada (pessoa escondida do filtro não conta).
+     * Fotos à venda na galeria pública. Ficam de fora as que a equipe ocultou uma a uma
+     * e, com "Outras fotos" ocultas, as sem criança marcada (pessoa escondida do filtro não conta).
      *
      * @return HasMany<Photo, $this>
      */
     public function photosForSale(): HasMany
     {
-        $query = $this->photos();
+        $query = $this->photos()->where('hidden', false);
         if ($this->hide_untagged) {
             $query->whereHas('people', fn ($p) => $p->where('hidden', false));
         }

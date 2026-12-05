@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property int $photo_gallery_id
  * @property int|null $photo_group_id
  * @property string $filename
+ * @property bool $hidden
  * @property string|null $original_ref
  * @property string $preview_path
  * @property string $thumb_path
@@ -53,7 +54,7 @@ class Photo extends Model
 
     protected function casts(): array
     {
-        return ['faces_scanned_at' => 'datetime'];
+        return ['faces_scanned_at' => 'datetime', 'hidden' => 'boolean'];
     }
 
     public function organizationParent(): string

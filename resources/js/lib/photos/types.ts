@@ -31,6 +31,8 @@ export interface GalleryPhoto {
     height: number;
     group: number | null;
     people: number[];
+    /** Crianças que estão só ao fundo nesta foto (rosto pequeno, desfocado ou incerto). */
+    background?: number[];
 }
 
 export interface GalleryPerson {
