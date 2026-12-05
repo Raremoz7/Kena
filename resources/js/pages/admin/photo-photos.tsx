@@ -68,6 +68,114 @@ function Chip({
     );
 }
 
+const normalize = (s: string) =>
+    s
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase()
+        .trim();
+
+const LIST_ID = 'kena-taggable-people';
+
+/**
+ * Campo de nome com sugestões (datalist do navegador): digita parte do nome,
+ * sem acento ou maiúscula, e escolhe. `onPick` recebe o id quando o texto bate
+ * com uma criança (ou é o único nome que contém o texto) e null caso contrário.
+ * Com `commitOnPick`, marca ao escolher a sugestão ou apertar Enter e limpa o campo.
+ */
+function PersonAutocomplete({
+    people,
+    onPick,
+    onEnter,
+    placeholder,
+    ariaLabel,
+    className,
+    commitOnPick = false,
+}: {
+    people: { id: number; name: string }[];
+    onPick: (id: number | null) => void;
+    onEnter?: () => void;
+    placeholder: string;
+    ariaLabel: string;
+    className: string;
+    commitOnPick?: boolean;
+}) {
+    const [text, setText] = useState('');
+
+    function resolve(value: string): number | null {
+        const q = normalize(value);
+
+        if (q === '') {
+            return null;
+        }
+
+        const exact = people.find((p) => normalize(p.name) === q);
+
+        if (exact) {
+            return exact.id;
+        }
+
+        const found = people.filter((p) => normalize(p.name).includes(q));
+
+        return found.length === 1 ? found[0].id : null;
+    }
+
+    return (
+        <input
+            type="text"
+            list={LIST_ID}
+            value={text}
+            placeholder={placeholder}
+            aria-label={ariaLabel}
+            autoComplete="off"
+            onChange={(e) => {
+                const value = e.target.value;
+                setText(value);
+
+                if (commitOnPick) {
+                    // Escolher uma sugestão da lista não é digitação:
+                    // o navegador manda insertReplacementText (ou um evento sem inputType).
+                    const type = (e.nativeEvent as InputEvent).inputType;
+                    const fromList =
+                        type === undefined || type === 'insertReplacementText';
+                    const picked = fromList
+                        ? people.find(
+                              (p) => normalize(p.name) === normalize(value),
+                          )
+                        : undefined;
+
+                    if (picked) {
+                        onPick(picked.id);
+                        setText('');
+                    }
+
+                    return;
+                }
+
+                onPick(resolve(value));
+            }}
+            onKeyDown={(e) => {
+                if (e.key !== 'Enter') {
+                    return;
+                }
+
+                e.preventDefault();
+                const id = resolve(text);
+
+                if (commitOnPick) {
+                    if (id !== null) {
+                        onPick(id);
+                        setText('');
+                    }
+                } else if (id !== null) {
+                    onEnter?.();
+                }
+            }}
+            className={className}
+        />
+    );
+}
+
 const isRunning = (drive: DriveState) =>
     drive.status === 'queued' || drive.status === 'running';
 
@@ -191,6 +299,7 @@ export default function PhotoPhotos({
     const [viewing, setViewing] = useState<number | null>(null);
     const [selected, setSelected] = useState<number[]>([]);
     const [tagPerson, setTagPerson] = useState('');
+    const [tagKey, setTagKey] = useState(0);
     const [tagging, setTagging] = useState(false);
     const viewed = viewing !== null ? photos.data[viewing] : undefined;
     const total = photos.data.length;
@@ -232,7 +341,11 @@ export default function PhotoPhotos({
             {
                 preserveScroll: true,
                 onStart: () => setTagging(true),
-                onSuccess: () => setSelected([]),
+                onSuccess: () => {
+                    setSelected([]);
+                    setTagPerson('');
+                    setTagKey((k) => k + 1);
+                },
                 onFinish: () => setTagging(false),
             },
         );
@@ -592,6 +705,11 @@ export default function PhotoPhotos({
                                 </button>
                             )}
                         </div>
+                        <datalist id={LIST_ID}>
+                            {taggablePeople.map((p) => (
+                                <option key={p.id} value={p.name} />
+                            ))}
+                        </datalist>
                         {selected.length > 0 && (
                             <div className="sticky top-2 z-20 mb-3 flex flex-col gap-2 rounded-card border border-accent bg-surface px-4 py-3 shadow-lg sm:flex-row sm:items-center">
                                 <p className="font-body text-sm font-semibold text-foreground">
@@ -600,19 +718,19 @@ export default function PhotoPhotos({
                                         ? 'foto selecionada'
                                         : 'fotos selecionadas'}
                                 </p>
-                                <select
-                                    value={tagPerson}
-                                    onChange={(e) => setTagPerson(e.target.value)}
-                                    aria-label="Criança a marcar"
-                                    className="min-h-10 flex-1 rounded-btn border border-border-strong bg-bg px-2 font-body text-sm text-foreground"
-                                >
-                                    <option value="">Escolha a criança…</option>
-                                    {taggablePeople.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <PersonAutocomplete
+                                    key={tagKey}
+                                    people={taggablePeople}
+                                    placeholder="Digite o nome da criança…"
+                                    ariaLabel="Criança a marcar"
+                                    onPick={(id) =>
+                                        setTagPerson(
+                                            id === null ? '' : String(id),
+                                        )
+                                    }
+                                    onEnter={tagSelected}
+                                    className="min-h-10 flex-1 rounded-btn border border-border-strong bg-bg px-3 font-body text-sm text-foreground"
+                                />
                                 <Button
                                     type="button"
                                     onClick={tagSelected}
@@ -714,13 +832,15 @@ export default function PhotoPhotos({
                                                     ? 'Ninguém marcado'
                                                     : photo.people.join(', ')}
                                             </p>
-                                            <select
-                                                value=""
-                                                aria-label="Marcar criança nesta foto"
-                                                onChange={(e) =>
-                                                    e.target.value &&
+                                            <PersonAutocomplete
+                                                people={taggablePeople}
+                                                placeholder="Marcar criança…"
+                                                ariaLabel="Marcar criança nesta foto"
+                                                commitOnPick
+                                                onPick={(id) =>
+                                                    id !== null &&
                                                     router.post(
-                                                        `/painel/fotos/pessoas/${e.target.value}/fotos`,
+                                                        `/painel/fotos/pessoas/${id}/fotos`,
                                                         {
                                                             photo_ids: [
                                                                 photo.id,
@@ -732,19 +852,7 @@ export default function PhotoPhotos({
                                                     )
                                                 }
                                                 className="w-full rounded-btn border border-border-strong bg-bg px-1.5 py-1 font-body text-xs text-foreground"
-                                            >
-                                                <option value="">
-                                                    Marcar criança…
-                                                </option>
-                                                {taggablePeople.map((p) => (
-                                                    <option
-                                                        key={p.id}
-                                                        value={p.id}
-                                                    >
-                                                        {p.name}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                            />
                                             {photo.hidden || photo.forSale ? (
                                                 <button
                                                     type="button"
