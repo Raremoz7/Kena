@@ -36,11 +36,14 @@ class FakeGateway implements PaymentGateway
     /** @var list<string> IDs cancelados no gateway (espião). */
     public array $cancellations = [];
 
+    /** Simula falha no cancelamento pelo gateway quando false. */
+    public bool $cancelOk = true;
+
     public function cancelPayment(string $gatewayPaymentId): bool
     {
         $this->cancellations[] = $gatewayPaymentId;
 
-        return true;
+        return $this->cancelOk;
     }
 
     /** CPF enviado no último Pix (espião). */

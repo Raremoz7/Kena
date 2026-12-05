@@ -308,6 +308,143 @@ class PhotoPurchaseTest extends TestCase
         $this->actingAs($buyer)->get(route('photos.mine.download', $photos[0]))->assertNotFound();
     }
 
+    public function test_failed_order_cannot_be_repaid_when_the_gallery_was_unpublished(): void
+    {
+        [$gallery, $photos] = $this->makeGallery(2);
+        $buyer = User::factory()->create(['cpf' => '52998224725']);
+        $order = app(PhotoOrderService::class)->createFromSelection($buyer, $gallery, $photos->pluck('id')->all());
+        $order->update(['status' => Order::STATUS_FAILED]);
+        $gallery->update(['status' => 'draft']);
+
+        $this->actingAs($buyer)
+            ->postJson(route('photos.checkout.pay', $order->reference), ['method' => 'card', 'token' => 'tok'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Algumas fotos deste pedido não estão mais à venda. Monte o carrinho de novo pela galeria.');
+
+        $this->assertSame(Order::STATUS_FAILED, $order->refresh()->status);
+        $this->assertSame(0, $this->gateway->cardCharges);
+    }
+
+    public function test_failed_order_cannot_be_repaid_when_a_photo_left_the_sale(): void
+    {
+        [$gallery, $photos] = $this->makeGallery(2);
+        $buyer = User::factory()->create(['cpf' => '52998224725']);
+        $order = app(PhotoOrderService::class)->createFromSelection($buyer, $gallery, $photos->pluck('id')->all());
+        $order->update(['status' => Order::STATUS_CANCELLED]);
+        $photos[1]->update(['hidden' => true]);
+
+        $this->actingAs($buyer)
+            ->postJson(route('photos.checkout.pay', $order->reference), ['method' => 'card', 'token' => 'tok'])
+            ->assertStatus(422);
+
+        $this->assertSame(Order::STATUS_CANCELLED, $order->refresh()->status);
+        $this->assertSame(0, $this->gateway->cardCharges);
+    }
+
+    public function test_pending_order_is_not_charged_when_a_photo_left_the_sale(): void
+    {
+        [$gallery, $photos] = $this->makeGallery(2);
+        $buyer = User::factory()->create(['cpf' => '52998224725']);
+        $order = app(PhotoOrderService::class)->createFromSelection($buyer, $gallery, $photos->pluck('id')->all());
+        $photos[0]->update(['hidden' => true]);
+
+        $this->actingAs($buyer)
+            ->postJson(route('photos.checkout.pay', $order->reference), ['method' => 'card', 'token' => 'tok'])
+            ->assertStatus(422);
+
+        $this->assertSame(0, $this->gateway->cardCharges);
+    }
+
+    public function test_failed_cancellation_of_the_old_payment_aborts_the_new_charge(): void
+    {
+        [$gallery, $photos] = $this->makeGallery(1);
+        $buyer = User::factory()->create(['cpf' => '52998224725']);
+        $order = app(PhotoOrderService::class)->createFromSelection($buyer, $gallery, [$photos[0]->id]);
+        $this->actingAs($buyer)->postJson(route('photos.checkout.pay', $order->reference), ['method' => 'pix', 'document' => '52998224725'])->assertOk();
+
+        $this->gateway->cancelOk = false;
+        $this->actingAs($buyer)
+            ->postJson(route('photos.checkout.pay', $order->reference), ['method' => 'card', 'token' => 'tok'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Não conseguimos cancelar o pagamento anterior. Tente de novo em instantes.');
+
+        $this->assertSame(0, $this->gateway->cardCharges);
+        $this->assertSame(Payment::STATUS_PENDING, Payment::where('order_id', $order->id)->firstOrFail()->status);
+    }
+
+    public function test_replacing_the_cart_keeps_the_old_payment_pending_when_the_gateway_fails_to_cancel(): void
+    {
+        [$gallery, $photos] = $this->makeGallery(2);
+        $buyer = User::factory()->create(['cpf' => '52998224725']);
+        $order = app(PhotoOrderService::class)->createFromSelection($buyer, $gallery, [$photos[0]->id]);
+        $this->actingAs($buyer)->postJson(route('photos.checkout.pay', $order->reference), ['method' => 'pix', 'document' => '52998224725'])->assertOk();
+
+        $this->gateway->cancelOk = false;
+        $new = app(PhotoOrderService::class)->createFromSelection($buyer, $gallery, $photos->pluck('id')->all());
+
+        $this->assertNotSame($order->id, $new->id);
+        $this->assertSame(Order::STATUS_CANCELLED, $order->refresh()->status);
+        $this->assertSame(Payment::STATUS_PENDING, Payment::where('order_id', $order->id)->firstOrFail()->status);
+
+        // O Pix velho é pago depois: pedido cancelado, então estorna.
+        app(WebhookService::class)->handleMercadoPago(['type' => 'payment', 'id' => 'evt-velho', 'data' => ['id' => 'FAKE-PIX-'.$order->id]]);
+        $this->assertSame(['FAKE-PIX-'.$order->id], $this->gateway->refunds);
+        $this->assertSame(Order::STATUS_CANCELLED, $order->refresh()->status);
+    }
+
+    public function test_second_approval_on_a_paid_order_is_refunded_once_and_the_order_stays_paid(): void
+    {
+        Mail::fake();
+        [$gallery, $photos] = $this->makeGallery(1, withOriginals: true);
+        $buyer = User::factory()->create();
+        $order = $this->paidOrder($buyer, $gallery, [$photos[0]->id]);
+        $duplicate = Payment::create([
+            'order_id' => $order->id,
+            'gateway' => 'mercadopago',
+            'method' => Payment::METHOD_PIX,
+            'status' => Payment::STATUS_PENDING,
+            'amount_cents' => $order->total_cents,
+            'gateway_payment_id' => 'DUP-1',
+        ]);
+
+        app(WebhookService::class)->handleMercadoPago(['type' => 'payment', 'id' => 'evt-dup-1', 'data' => ['id' => 'DUP-1']]);
+        app(WebhookService::class)->handleMercadoPago(['type' => 'payment', 'id' => 'evt-dup-2', 'data' => ['id' => 'DUP-1']]);
+        app(WebhookService::class)->handleMercadoPago(['type' => 'payment', 'id' => 'evt-orig', 'data' => ['id' => 'FAKE-'.$order->id]]);
+
+        $this->assertSame(['DUP-1'], $this->gateway->refunds);
+        $this->assertSame(Payment::STATUS_REFUNDED, $duplicate->refresh()->status);
+        $this->assertSame(1, $order->refunds()->count());
+        $this->assertSame('Pagamento em duplicidade, estorno automático.', $order->refunds()->firstOrFail()->reason);
+        $this->assertSame(Order::STATUS_PAID, $order->refresh()->status);
+        $this->actingAs($buyer)->get(route('photos.mine.download', $photos[0]))->assertOk();
+
+        // O webhook de "estornado" do duplicado não derruba o pedido pago.
+        $this->gateway->fetchStatus = PaymentResult::STATUS_REFUNDED;
+        app(WebhookService::class)->handleMercadoPago(['type' => 'payment', 'id' => 'evt-dup-refunded', 'data' => ['id' => 'DUP-1']]);
+        $this->assertSame(Order::STATUS_PAID, $order->refresh()->status);
+        $this->assertSame(1, $order->refunds()->count());
+    }
+
+    public function test_reopening_is_refused_while_another_pending_order_shares_photos(): void
+    {
+        [$gallery, $photos] = $this->makeGallery(3);
+        $buyer = User::factory()->create(['cpf' => '52998224725']);
+        $service = app(PhotoOrderService::class);
+        $first = $service->createFromSelection($buyer, $gallery, [$photos[0]->id, $photos[1]->id]);
+        // Outra seleção cancela a primeira e fica pendente, repetindo a foto 0.
+        $second = $service->createFromSelection($buyer, $gallery, [$photos[0]->id, $photos[2]->id]);
+        $this->assertSame(Order::STATUS_CANCELLED, $first->refresh()->status);
+
+        $this->actingAs($buyer)
+            ->postJson(route('photos.checkout.pay', $first->reference), ['method' => 'card', 'token' => 'tok'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Você já tem um pedido pendente com algumas dessas fotos. Use o pedido mais recente ou monte o carrinho de novo pela galeria.');
+
+        $this->assertSame(Order::STATUS_CANCELLED, $first->refresh()->status);
+        $this->assertSame(Order::STATUS_PENDING, $second->refresh()->status);
+        $this->assertSame(0, $this->gateway->cardCharges);
+    }
+
     public function test_guest_buys_with_email_code_and_gets_a_light_account(): void
     {
         [$gallery, $photos] = $this->makeGallery(2);

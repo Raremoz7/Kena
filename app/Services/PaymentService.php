@@ -105,16 +105,31 @@ class PaymentService
 
         $order = DB::transaction(function () use ($order): Order {
             $fresh = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
-            if (in_array($fresh->status, [Order::STATUS_FAILED, Order::STATUS_CANCELLED], true)) {
-                $fresh->loadMissing(['photoGallery', 'photoItems']);
-                $count = $fresh->photoItems->whereNotNull('photo_id')->count();
-                if ($fresh->photoGallery === null || $count === 0) {
-                    throw new PaymentException('As fotos deste pedido não estão mais à venda.');
-                }
+            $count = 0;
+            $reopen = in_array($fresh->status, [Order::STATUS_FAILED, Order::STATUS_CANCELLED], true);
+            if ($reopen || $fresh->status === Order::STATUS_PENDING) {
+                // Vale para pedido pendente e para o que vai ser reaberto: a
+                // galeria pode ter sido despublicada ou a foto retirada da venda
+                // depois que o pedido foi montado.
+                $count = $this->ensurePhotosStillForSale($fresh);
+            }
+            if ($reopen) {
                 $fresh->loadMissing('user');
                 $itemIds = $fresh->photoItems->pluck('photo_id')->filter()->map(fn ($id): int => (int) $id)->all();
                 if ($this->photoOrders->ownedPhotoIds($fresh->user, $itemIds) !== []) {
                     throw new PaymentException('Você já comprou fotos deste pedido em outra compra. Monte o carrinho de novo pela galeria.');
+                }
+                // Dois pedidos pendentes com as mesmas fotos deixariam o comprador
+                // pagar duas vezes: reabrir só vale se nenhum outro pendente repete foto.
+                $conflict = Order::photoOrders()
+                    ->where('user_id', $fresh->user_id)
+                    ->where('photo_gallery_id', $fresh->photo_gallery_id)
+                    ->where('status', Order::STATUS_PENDING)
+                    ->whereKeyNot($fresh->id)
+                    ->whereHas('photoItems', fn ($q) => $q->whereIn('photo_id', $itemIds))
+                    ->exists();
+                if ($conflict) {
+                    throw new PaymentException('Você já tem um pedido pendente com algumas dessas fotos. Use o pedido mais recente ou monte o carrinho de novo pela galeria.');
                 }
                 $quote = $this->photoPricing->quote($fresh->photoGallery, $count);
                 $fresh->update([
@@ -147,6 +162,30 @@ class PaymentService
             ->get();
 
         return $this->charge($order, $input, $pendingPayments, null);
+    }
+
+    /**
+     * Confere que a galeria está publicada e que TODAS as fotos do pedido
+     * ainda estão à venda. Devolve a quantidade de fotos do pedido.
+     */
+    private function ensurePhotosStillForSale(Order $order): int
+    {
+        $order->loadMissing(['photoGallery', 'photoItems']);
+        $gallery = $order->photoGallery;
+        $items = $order->photoItems;
+        $photoIds = $items->pluck('photo_id')->filter()->map(fn ($id): int => (int) $id)->all();
+
+        $notForSale = $gallery === null
+            || $gallery->status !== 'published'
+            || $items->isEmpty()
+            || count($photoIds) !== $items->count()
+            || $gallery->photosForSale()->whereIn('id', $photoIds)->count() !== count($photoIds);
+
+        if ($notForSale) {
+            throw new PaymentException('Algumas fotos deste pedido não estão mais à venda. Monte o carrinho de novo pela galeria.');
+        }
+
+        return count($photoIds);
     }
 
     /** Organizador suspenso ou sem conta do Mercado Pago (com OAuth) não recebe pagamentos. */
@@ -194,7 +233,17 @@ class PaymentService
 
             // Mata o pagamento antigo no gateway — senão o QR/cobrança antiga
             // continua pagável e o cliente pode pagar em dobro.
-            $this->gateway->cancelPayment((string) $pending->gateway_payment_id);
+            // Se o gateway não confirmou o cancelamento, o pagamento antigo segue
+            // vivo: não marca como cancelado e não abre um segundo meio de pagamento.
+            if (! $this->gateway->cancelPayment((string) $pending->gateway_payment_id)) {
+                Log::error('Falha ao cancelar pagamento anterior no gateway; nova cobrança abortada.', [
+                    'order_id' => $order->id,
+                    'payment_id' => $pending->id,
+                    'gateway_payment_id' => $pending->gateway_payment_id,
+                ]);
+
+                throw new PaymentException('Não conseguimos cancelar o pagamento anterior. Tente de novo em instantes.');
+            }
             $pending->update(['status' => Payment::STATUS_CANCELLED]);
         }
 
@@ -222,7 +271,9 @@ class PaymentService
             // Conta conectada por OAuth que recebeu a venda (null com OAuth desligado).
             'mercadopago_account_id' => MercadoPagoSettings::currentAccountId($order->organization_id),
             'method' => $method,
-            'status' => $result->status,
+            // Aprovado nasce pendente: quem o aprova é o sync(), que distingue a
+            // primeira aprovação (transição) de reentregas do mesmo pagamento.
+            'status' => $result->isApproved() ? Payment::STATUS_PENDING : $result->status,
             'amount_cents' => $order->total_cents,
             'gateway_payment_id' => $result->gatewayPaymentId,
             'pix_qr_base64' => $result->pixQrBase64,
@@ -328,6 +379,14 @@ class PaymentService
     /** Reconcilia um pagamento existente com o resultado do gateway (webhook/polling). */
     public function sync(Payment $payment, PaymentResult $result): void
     {
+        $previousStatus = $payment->status;
+
+        // Pagamento que o Kena já estornou não volta a "aprovado" por um webhook
+        // ou conciliação com dado velho (e não pode ser estornado de novo).
+        if ($previousStatus === Payment::STATUS_REFUNDED && $result->isApproved()) {
+            return;
+        }
+
         $payment->update([
             'status' => $result->status,
             'gateway_payment_id' => $result->gatewayPaymentId !== '' ? $result->gatewayPaymentId : $payment->gateway_payment_id,
@@ -347,7 +406,22 @@ class PaymentService
             // Aprovação chegou tarde (pedido cancelado ou assento revendido):
             // não há o que entregar — estorna o pagamento automaticamente.
             if ($outcome->requiresRefund()) {
-                $this->refundLateApproval($payment, $order);
+                $this->refundLateApproval($payment, $order, 'Pagamento aprovado após a expiração da reserva, estorno automático.');
+
+                return;
+            }
+
+            // Segunda aprovação num pedido que outro pagamento já quitou: é
+            // duplicidade. Só a transição para aprovado conta (reentrega de
+            // webhook/conciliação do mesmo pagamento, ou de um já estornado,
+            // não estorna de novo). O pedido pago segue intacto.
+            if ($outcome === IssueOutcome::AlreadyIssued
+                && $previousStatus !== Payment::STATUS_APPROVED
+                && Payment::where('order_id', $order->id)
+                    ->whereKeyNot($payment->id)
+                    ->where('status', Payment::STATUS_APPROVED)
+                    ->exists()) {
+                $this->refundLateApproval($payment, $order, 'Pagamento em duplicidade, estorno automático.', duplicate: true);
             }
 
             return;
@@ -390,8 +464,12 @@ class PaymentService
         }
     }
 
-    /** Estorna um pagamento aprovado que não pode mais ser entregue. */
-    private function refundLateApproval(Payment $payment, Order $order): void
+    /**
+     * Estorna um pagamento aprovado que não pode mais ser entregue. Em
+     * duplicidade ($duplicate) o pedido já está pago por outro pagamento:
+     * não mexe no status do pedido, no cupom nem no acesso do comprador.
+     */
+    private function refundLateApproval(Payment $payment, Order $order, string $reason, bool $duplicate = false): void
     {
         $result = $payment->gateway_payment_id !== null
             ? $this->gateway->refund($payment->gateway_payment_id)
@@ -401,7 +479,7 @@ class PaymentService
         Refund::create([
             'order_id' => $order->id,
             'amount_cents' => $payment->amount_cents,
-            'reason' => 'Pagamento aprovado após a expiração da reserva — estorno automático.',
+            'reason' => $reason,
             'status' => $gatewayOk ? Refund::STATUS_DONE : Refund::STATUS_FAILED,
             'gateway_refund_id' => $result?->gatewayRefundId,
         ]);
@@ -417,6 +495,15 @@ class PaymentService
         }
 
         $payment->update(['status' => Payment::STATUS_REFUNDED]);
+        if ($duplicate) {
+            Log::warning('Pagamento em duplicidade estornado automaticamente.', [
+                'order_id' => $order->id,
+                'payment_id' => $payment->id,
+            ]);
+
+            return;
+        }
+
         if ($order->refresh()->status === Order::STATUS_PENDING) {
             $order->update(['status' => Order::STATUS_CANCELLED]);
         }
