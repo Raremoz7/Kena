@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array{0: float, 1: float, 2: float, 3: float} $box
  * @property string $embedding
  * @property float $det_score
+ * @property float|null $sharpness
  * @property int|null $photo_person_id
  * @property float|null $score
  * @property string|null $status
@@ -40,7 +41,7 @@ class PhotoFace extends Model
 
     protected function casts(): array
     {
-        return ['box' => 'array', 'det_score' => 'float', 'score' => 'float'];
+        return ['box' => 'array', 'det_score' => 'float', 'sharpness' => 'float', 'score' => 'float'];
     }
 
     /** @return BelongsTo<Photo, $this> */

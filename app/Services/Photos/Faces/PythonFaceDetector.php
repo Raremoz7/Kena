@@ -49,10 +49,39 @@ final class PythonFaceDetector implements FaceDetector
             if (count($box) !== 4) {
                 continue;
             }
-            $faces[] = new DetectedFace([$box[0], $box[1], $box[2], $box[3]], (float) ($f['score'] ?? 0), $f['embedding']);
+            $faces[] = new DetectedFace(
+                [$box[0], $box[1], $box[2], $box[3]],
+                (float) ($f['score'] ?? 0),
+                $f['embedding'],
+                isset($f['sharpness']) ? (float) $f['sharpness'] : null,
+            );
         }
 
         return $faces;
+    }
+
+    public function sharpness(string $path, array $boxes): array
+    {
+        if ($boxes === []) {
+            return [];
+        }
+        $this->start();
+
+        $line = '@sharp'."\t".str_replace(["\t", "\n"], ' ', $path)."\t".json_encode($boxes);
+        if (@fwrite($this->pipes[0], $line."\n") === false) {
+            $this->stop();
+            throw new FaceDetectorException('O reconhecimento de rostos parou de responder.');
+        }
+
+        $row = $this->readJson();
+        if (isset($row['error'])) {
+            throw new FaceDetectorException('Não deu para medir a nitidez: '.$row['error']);
+        }
+
+        return array_map(
+            fn ($v) => is_numeric($v) ? (float) $v : null,
+            array_values((array) ($row['sharpness'] ?? [])),
+        );
     }
 
     public function __destruct()

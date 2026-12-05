@@ -9,6 +9,7 @@ use App\Models\PhotoPerson;
 use App\Models\PhotoPrivacyRequest;
 use App\Services\Photos\PhotoGalleryAccess;
 use App\Services\Photos\PhotoOrderService;
+use App\Services\Photos\PhotoProminence;
 use App\Support\Money;
 use App\Support\PhotoImageUrl;
 use App\Support\Presenters\CatalogPresenter;
@@ -62,7 +63,7 @@ class PhotoGalleryController extends Controller
         return Inertia::render('buyer/photos', ['galleries' => $galleries]);
     }
 
-    public function show(Request $request, string $slug, PhotoOrderService $photoOrders): Response
+    public function show(Request $request, string $slug, PhotoOrderService $photoOrders, PhotoProminence $prominence): Response
     {
         $user = $request->user('web');
         $gallery = $this->published($slug);
@@ -89,6 +90,8 @@ class PhotoGalleryController extends Controller
             }
         }
         $groupCounts = $photos->countBy('photo_group_id');
+        // Criança ao fundo (rosto pequeno, desfocado ou incerto): aparece depois, em "também aparece".
+        $background = $prominence->background($photos);
 
         return Inertia::render('buyer/photo-gallery', [
             'gallery' => [
@@ -123,6 +126,7 @@ class PhotoGalleryController extends Controller
                 'height' => $p->height,
                 'group' => $p->photo_group_id,
                 'people' => $visiblePeople[$p->id] ?? [],
+                'background' => array_values(array_intersect($background[$p->id] ?? [], $visiblePeople[$p->id] ?? [])),
             ]),
             'untaggedCount' => $untagged,
             'purchaseUrl' => route('photos.checkout.start', $slug),
