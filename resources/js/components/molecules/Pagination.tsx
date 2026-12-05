@@ -12,6 +12,7 @@ export interface PaginatorLink {
 export interface Paginator<T> {
     data: T[];
     links: PaginatorLink[];
+    total?: number;
 }
 
 /**
