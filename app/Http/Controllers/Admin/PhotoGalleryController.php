@@ -510,6 +510,7 @@ class PhotoGalleryController extends Controller
         $hiddenPersonCount = $gallery->photos()->whereHas('people', fn ($p) => $p->where('hidden', true))->count();
 
         $query = $gallery->photos()
+            ->orderedByEnvironment()
             ->with(['group:id,name', 'people:id,name,hidden'])
             ->withCount(['faces as suggested_count' => fn ($f) => $f->where('status', PhotoFace::SUGGESTED)]);
 
