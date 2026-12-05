@@ -149,6 +149,8 @@ export default function PhotoPhotos({
     forSaleCount,
     suggestedCount,
     hiddenPersonCount,
+    finaleCount,
+    finaleMin,
     hideUntagged,
     totalCount,
 }: {
@@ -165,6 +167,8 @@ export default function PhotoPhotos({
     forSaleCount: number;
     suggestedCount: number;
     hiddenPersonCount: number;
+    finaleCount: number;
+    finaleMin: number;
     hideUntagged: boolean;
     totalCount: number;
 }) {
@@ -355,6 +359,21 @@ export default function PhotoPhotos({
                                     Com sugestões
                                     <span className="tabular-nums opacity-70">
                                         {suggestedCount}
+                                    </span>
+                                </Chip>
+                            )}
+                            {finaleCount > 0 && (
+                                <Chip
+                                    href={href({ mostrar: 'final' })}
+                                    active={mostrar === 'final'}
+                                >
+                                    <span
+                                        title={`Fotos com ${finaleMin} ou mais crianças marcadas`}
+                                    >
+                                        Agradecimento
+                                    </span>
+                                    <span className="tabular-nums opacity-70">
+                                        {finaleCount}
                                     </span>
                                 </Chip>
                             )}

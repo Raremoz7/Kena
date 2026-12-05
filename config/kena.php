@@ -83,6 +83,8 @@ return [
         ],
         // Fila dos jobs longos de fotos (config/queue.php "photos"). Nos testes, a padrão.
         'queue_connection' => env('PHOTOS_QUEUE_CONNECTION', env('QUEUE_CONNECTION') === 'sync' ? 'sync' : 'photos'),
+        // Foto do agradecimento (todo mundo no palco): quantas crianças marcadas ela precisa ter.
+        'finale_min' => (int) env('KENA_PHOTOS_FINALE_MIN', 8),
         // Reconhecimento facial local (scripts/faces). Sem o Python configurado, a importação só não marca rostos.
         'faces' => [
             'python' => env('KENA_FACES_PYTHON'),

@@ -479,7 +479,7 @@ class PhotoGalleryController extends Controller
         $turma = (string) $request->query('turma', '');
         $turma = $turma === 'sem' || ctype_digit($turma) ? $turma : '';
         $mostrar = (string) $request->query('mostrar', '');
-        $mostrar = in_array($mostrar, ['avenda', 'fora', 'ninguem', 'sugestoes', 'oculta'], true) ? $mostrar : '';
+        $mostrar = in_array($mostrar, ['avenda', 'fora', 'ninguem', 'sugestoes', 'oculta', 'final'], true) ? $mostrar : '';
         $selected = collect(explode(',', (string) $request->query('pessoas', '')))
             ->filter(fn (string $v): bool => ctype_digit($v))
             ->map(fn (string $v): int => (int) $v)->unique()->values()->all();
@@ -494,6 +494,8 @@ class PhotoGalleryController extends Controller
         $untaggedCount = $untagged($gallery->photos())->count();
         $forSaleCount = $gallery->photosForSale()->count();
         $suggestedCount = $gallery->photos()->whereHas('faces', fn ($f) => $f->where('status', PhotoFace::SUGGESTED))->count();
+        $finaleMin = max(2, (int) config('kena.photos.finale_min', 8));
+        $finaleCount = $gallery->photos()->whereHas('people', $visible, '>=', $finaleMin)->count();
         $hiddenPersonCount = $gallery->photos()->whereHas('people', fn ($p) => $p->where('hidden', true))->count();
 
         $query = $gallery->photos()
@@ -514,6 +516,7 @@ class PhotoGalleryController extends Controller
             'ninguem' => $untagged($query),
             'sugestoes' => $query->whereHas('faces', fn ($f) => $f->where('status', PhotoFace::SUGGESTED)),
             'oculta' => $query->whereHas('people', fn ($p) => $p->where('hidden', true)),
+            'final' => $query->whereHas('people', $visible, '>=', $finaleMin),
             default => null,
         };
 
@@ -557,6 +560,8 @@ class PhotoGalleryController extends Controller
             'forSaleCount' => $forSaleCount,
             'suggestedCount' => $suggestedCount,
             'hiddenPersonCount' => $hiddenPersonCount,
+            'finaleCount' => $finaleCount,
+            'finaleMin' => $finaleMin,
             'hideUntagged' => $hideUntagged,
             'totalCount' => (int) $groupCounts->sum(),
         ]);

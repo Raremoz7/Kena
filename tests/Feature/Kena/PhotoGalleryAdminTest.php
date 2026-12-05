@@ -394,4 +394,26 @@ class PhotoGalleryAdminTest extends TestCase
         $this->get($url.'?mostrar=oculta')->assertInertia(fn ($p) => $p->has('photos.data', 1));
         $this->get($url.'?pessoas='.$ana->id)->assertInertia(fn ($p) => $p->has('photos.data', 1)->where('selectedPeople', [$ana->id]));
     }
+
+    public function test_photos_tab_filters_the_thank_you_finale_by_marked_children(): void
+    {
+        config(['kena.photos.finale_min' => 3]);
+        $gallery = $this->gallery();
+        $kids = collect(['A', 'B', 'C', 'D'])->map(fn (string $n) => $this->person($gallery, $n));
+        $hidden = $this->person($gallery, 'Organizadora');
+        $hidden->update(['hidden' => true]);
+
+        $finale = $this->photo($gallery, 'final.jpg');
+        $finale->people()->attach($kids->take(3)->pluck('id')->all(), ['source' => 'auto']);
+        $almost = $this->photo($gallery, 'quase.jpg');
+        $almost->people()->attach($kids->take(2)->pluck('id')->push($hidden->id)->all(), ['source' => 'auto']);
+
+        $this->actingAs($this->organizer(), 'painel');
+        $url = route('admin.photos.photos', $gallery->event);
+
+        $this->get($url)->assertInertia(fn ($p) => $p->where('finaleCount', 1)->where('finaleMin', 3));
+        $this->get($url.'?mostrar=final')->assertInertia(fn ($p) => $p
+            ->has('photos.data', 1)
+            ->where('photos.data.0.filename', 'final.jpg'));
+    }
 }
