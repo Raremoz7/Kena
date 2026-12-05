@@ -21,6 +21,7 @@ interface PhotoRow {
     preview: string;
     group: string | null;
     people: string[];
+    tags: { id: number; name: string }[];
     hidden: boolean;
     forSale: boolean;
     suggestions: number;
@@ -354,6 +355,310 @@ function PersonAutocomplete({
     );
 }
 
+type NamedPerson = { id: number; name: string };
+type Unresolved = { text: string; hint: string };
+
+/** Tira numeração e marcadores de uma linha colada ("1. Ana", "- Ana"). */
+const cleanLine = (s: string) =>
+    s.replace(/^\s*(?:[-*•]+|\d+\s*[.)\-:])\s*/, '').trim();
+
+/**
+ * Reconhece uma lista de nomes colada (um por linha ou separados por vírgula).
+ * Nome igual ou que só uma criança contém vira marcação; os demais voltam
+ * como pendência, com o motivo.
+ */
+function parseNames(raw: string, people: NamedPerson[]) {
+    const found: NamedPerson[] = [];
+    const pending: Unresolved[] = [];
+    const seen = new Set<string>();
+
+    for (const piece of raw.split(/[\n\r,;]+/)) {
+        const text = cleanLine(piece);
+        const q = normalize(text);
+
+        if (q === '' || seen.has(q)) {
+            continue;
+        }
+
+        seen.add(q);
+        const exact = people.find((p) => normalize(p.name) === q);
+        const matches = exact
+            ? [exact]
+            : people.filter((p) => normalize(p.name).includes(q));
+
+        if (matches.length === 1) {
+            found.push(matches[0]);
+        } else if (matches.length === 0) {
+            pending.push({ text, hint: 'não encontrada' });
+        } else {
+            pending.push({
+                text,
+                hint: `mais de uma: ${matches
+                    .slice(0, 3)
+                    .map((m) => m.name)
+                    .join(', ')}${matches.length > 3 ? '…' : ''}`,
+            });
+        }
+    }
+
+    return { found, pending };
+}
+
+/**
+ * Escolha de várias crianças para marcar de uma vez: digita e escolhe na lista,
+ * ou cola uma lista de nomes. Cada criança vira uma etiqueta que pode ser tirada;
+ * nomes sem par ficam à vista para corrigir.
+ */
+function NameListPicker({
+    people,
+    chosen,
+    onChange,
+    onSubmit,
+}: {
+    people: NamedPerson[];
+    chosen: NamedPerson[];
+    onChange: (next: NamedPerson[]) => void;
+    onSubmit: () => void;
+}) {
+    const [text, setText] = useState('');
+    const [open, setOpen] = useState(false);
+    const [active, setActive] = useState(0);
+    const [pending, setPending] = useState<Unresolved[]>([]);
+    const q = normalize(text);
+    const matches = people.filter(
+        (p) =>
+            !chosen.some((c) => c.id === p.id) && normalize(p.name).includes(q),
+    );
+
+    function add(list: NamedPerson[]) {
+        const merged = [...chosen];
+
+        for (const p of list) {
+            if (!merged.some((c) => c.id === p.id)) {
+                merged.push(p);
+            }
+        }
+
+        onChange(merged);
+    }
+
+    function absorb(raw: string) {
+        const { found, pending: left } = parseNames(raw, people);
+        add(found);
+        setPending((cur) => [...cur, ...left]);
+        setText('');
+    }
+
+    return (
+        <div className="min-w-0 flex-1">
+            <div className="relative">
+                <input
+                    type="text"
+                    role="combobox"
+                    aria-expanded={open}
+                    aria-autocomplete="list"
+                    value={text}
+                    placeholder="Digite um nome ou cole a lista de crianças…"
+                    aria-label="Crianças a marcar"
+                    autoComplete="off"
+                    onFocus={() => setOpen(true)}
+                    onBlur={() => setOpen(false)}
+                    onPaste={(e) => {
+                        const pasted = e.clipboardData.getData('text');
+
+                        // Uma lista (várias linhas ou vírgulas) é reconhecida de uma vez.
+                        if (/[\n\r,;]/.test(pasted.trim())) {
+                            e.preventDefault();
+                            absorb(pasted);
+                        }
+                    }}
+                    onChange={(e) => {
+                        setText(e.target.value);
+                        setOpen(true);
+                        setActive(0);
+                    }}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                            setOpen(false);
+                        } else if (
+                            e.key === 'ArrowDown' ||
+                            e.key === 'ArrowUp'
+                        ) {
+                            e.preventDefault();
+                            setOpen(true);
+                            setActive((a) =>
+                                Math.max(
+                                    0,
+                                    Math.min(
+                                        matches.length - 1,
+                                        a + (e.key === 'ArrowDown' ? 1 : -1),
+                                    ),
+                                ),
+                            );
+                        } else if (e.key === 'Enter') {
+                            e.preventDefault();
+
+                            if (text.trim() !== '') {
+                                const target = open
+                                    ? matches[active]
+                                    : undefined;
+
+                                if (target) {
+                                    add([target]);
+                                    setText('');
+                                } else {
+                                    absorb(text);
+                                }
+                            } else if (chosen.length > 0) {
+                                onSubmit();
+                            }
+                        }
+                    }}
+                    className="min-h-10 w-full rounded-btn border border-border-strong bg-bg px-3 font-body text-sm text-foreground"
+                />
+                {open && (
+                    <ul role="listbox" className={MENU_CLASS}>
+                        {matches.length === 0 ? (
+                            <li className="px-3 py-2 font-body text-sm text-muted-foreground">
+                                Nenhuma criança com esse nome
+                            </li>
+                        ) : (
+                            matches.map((p, i) => (
+                                <li
+                                    key={p.id}
+                                    role="option"
+                                    aria-selected={false}
+                                >
+                                    <button
+                                        type="button"
+                                        tabIndex={-1}
+                                        onMouseDown={(e) => {
+                                            e.preventDefault();
+                                            add([p]);
+                                            setText('');
+                                        }}
+                                        onMouseEnter={() => setActive(i)}
+                                        className={cn(
+                                            'flex w-full items-center rounded-btn px-3 py-2 text-left font-body text-sm text-foreground transition-colors',
+                                            i === active && 'bg-surface-2',
+                                        )}
+                                    >
+                                        <span className="truncate">
+                                            {p.name}
+                                        </span>
+                                    </button>
+                                </li>
+                            ))
+                        )}
+                    </ul>
+                )}
+            </div>
+            {(chosen.length > 0 || pending.length > 0) && (
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                    {chosen.map((p) => (
+                        <li key={p.id}>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    onChange(
+                                        chosen.filter((c) => c.id !== p.id),
+                                    )
+                                }
+                                aria-label={`Tirar ${p.name}`}
+                                className="inline-flex items-center gap-1 rounded-badge bg-accent px-2 py-1 font-body text-xs font-semibold text-accent-fg transition-opacity hover:opacity-85"
+                            >
+                                {p.name}
+                                <Icon name="close" size={12} />
+                            </button>
+                        </li>
+                    ))}
+                    {pending.map((u, i) => (
+                        <li key={`${u.text}-${i}`}>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setPending((cur) =>
+                                        cur.filter((_, j) => j !== i),
+                                    )
+                                }
+                                aria-label={`Ignorar ${u.text}`}
+                                className="inline-flex items-center gap-1 rounded-badge border border-warning bg-warning/10 px-2 py-1 font-body text-xs text-foreground transition-colors hover:bg-warning/20"
+                            >
+                                <span className="font-semibold">{u.text}</span>
+                                <span className="text-muted-foreground">
+                                    ({u.hint})
+                                </span>
+                                <Icon name="close" size={12} />
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}
+
+/** Crianças marcadas na foto: todas à vista (quebram linha), cada uma com o x para tirar. */
+function PhotoTags({
+    photoId,
+    tags,
+}: {
+    photoId: number;
+    tags: NamedPerson[];
+}) {
+    const [all, setAll] = useState(false);
+    const LIMIT = 3;
+    const shown = all ? tags : tags.slice(0, LIMIT);
+
+    if (tags.length === 0) {
+        return (
+            <p className="flex items-center gap-1 font-body text-xs text-faint">
+                <Icon name="users" size={12} />
+                Ninguém marcado
+            </p>
+        );
+    }
+
+    return (
+        <ul className="flex flex-wrap gap-1">
+            {shown.map((t) => (
+                <li key={t.id}>
+                    <button
+                        type="button"
+                        title={`Tirar ${t.name} desta foto`}
+                        aria-label={`Tirar ${t.name} desta foto`}
+                        onClick={() =>
+                            router.delete(
+                                `/painel/fotos/pessoas/${t.id}/fotos/${photoId}`,
+                                { preserveScroll: true },
+                            )
+                        }
+                        className="group inline-flex max-w-full items-center gap-1 rounded-badge bg-surface-2 px-1.5 py-0.5 font-body text-[11px] text-foreground transition-colors hover:bg-danger/10 hover:text-danger"
+                    >
+                        <span className="truncate">{t.name}</span>
+                        <Icon
+                            name="close"
+                            size={10}
+                            className="shrink-0 opacity-40 group-hover:opacity-100"
+                        />
+                    </button>
+                </li>
+            ))}
+            {tags.length > LIMIT && (
+                <li>
+                    <button
+                        type="button"
+                        onClick={() => setAll((a) => !a)}
+                        className="rounded-badge px-1.5 py-0.5 font-body text-[11px] font-semibold text-accent-text hover:underline"
+                    >
+                        {all ? 'ver menos' : `+${tags.length - LIMIT}`}
+                    </button>
+                </li>
+            )}
+        </ul>
+    );
+}
+
 const isRunning = (drive: DriveState) =>
     drive.status === 'queued' || drive.status === 'running';
 
@@ -476,7 +781,7 @@ export default function PhotoPhotos({
     const [busyPhoto, setBusyPhoto] = useState<number | null>(null);
     const [viewing, setViewing] = useState<number | null>(null);
     const [selected, setSelected] = useState<number[]>([]);
-    const [tagPerson, setTagPerson] = useState('');
+    const [tagPeople, setTagPeople] = useState<NamedPerson[]>([]);
     const [tagKey, setTagKey] = useState(0);
     const [tagging, setTagging] = useState(false);
     const viewed = viewing !== null ? photos.data[viewing] : undefined;
@@ -509,19 +814,22 @@ export default function PhotoPhotos({
     }
 
     function tagSelected() {
-        if (tagPerson === '' || selected.length === 0) {
+        if (tagPeople.length === 0 || selected.length === 0 || tagging) {
             return;
         }
 
         router.post(
-            `/painel/fotos/pessoas/${tagPerson}/fotos`,
-            { photo_ids: selected },
+            `/painel/fotos/${shell.event.id}/marcar-varias`,
+            {
+                photo_ids: selected,
+                person_ids: tagPeople.map((p) => p.id),
+            },
             {
                 preserveScroll: true,
                 onStart: () => setTagging(true),
                 onSuccess: () => {
                     setSelected([]);
-                    setTagPerson('');
+                    setTagPeople([]);
                     setTagKey((k) => k + 1);
                 },
                 onFinish: () => setTagging(false),
@@ -878,32 +1186,28 @@ export default function PhotoPhotos({
                             )}
                         </div>
                         {selected.length > 0 && (
-                            <div className="sticky top-2 z-20 mb-3 flex flex-col gap-2 rounded-card border border-accent bg-surface px-4 py-3 shadow-lg sm:flex-row sm:items-center">
-                                <p className="font-body text-sm font-semibold text-foreground">
+                            <div className="sticky top-2 z-20 mb-3 flex flex-col gap-2 rounded-card border border-accent bg-surface px-4 py-3 shadow-lg sm:flex-row sm:items-start">
+                                <p className="font-body text-sm font-semibold whitespace-nowrap text-foreground sm:py-2.5">
                                     {selected.length}{' '}
                                     {selected.length === 1
                                         ? 'foto selecionada'
                                         : 'fotos selecionadas'}
                                 </p>
-                                <PersonAutocomplete
+                                <NameListPicker
                                     key={tagKey}
                                     people={taggablePeople}
-                                    placeholder="Digite o nome da criança…"
-                                    ariaLabel="Criança a marcar"
-                                    onPick={(id) =>
-                                        setTagPerson(
-                                            id === null ? '' : String(id),
-                                        )
-                                    }
-                                    onEnter={tagSelected}
-                                    className="min-h-10 flex-1 rounded-btn border border-border-strong bg-bg px-3 font-body text-sm text-foreground"
+                                    chosen={tagPeople}
+                                    onChange={setTagPeople}
+                                    onSubmit={tagSelected}
                                 />
                                 <Button
                                     type="button"
                                     onClick={tagSelected}
-                                    disabled={tagging || tagPerson === ''}
+                                    disabled={tagging || tagPeople.length === 0}
                                 >
-                                    Marcar nas selecionadas
+                                    {tagPeople.length > 1
+                                        ? `Marcar ${tagPeople.length} crianças`
+                                        : 'Marcar nas selecionadas'}
                                 </Button>
                                 <Button
                                     type="button"
@@ -993,15 +1297,10 @@ export default function PhotoPhotos({
                                                     </span>
                                                 )}
                                             </p>
-                                            <p
-                                                className="flex items-center gap-1 truncate font-body text-xs text-faint"
-                                                title={photo.people.join(', ')}
-                                            >
-                                                <Icon name="users" size={12} />
-                                                {photo.people.length === 0
-                                                    ? 'Ninguém marcado'
-                                                    : photo.people.join(', ')}
-                                            </p>
+                                            <PhotoTags
+                                                photoId={photo.id}
+                                                tags={photo.tags}
+                                            />
                                             <PersonAutocomplete
                                                 people={taggablePeople}
                                                 placeholder="Marcar criança…"

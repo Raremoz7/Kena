@@ -134,6 +134,37 @@ class PhotoFacesController extends Controller
         return back()->with('status', $n === 1 ? '1 foto adicionada.' : "{$n} fotos adicionadas.");
     }
 
+    /** Marca várias crianças em várias fotos de uma vez (lista de nomes colada no painel). */
+    public function addMany(Request $request, Event $event): RedirectResponse
+    {
+        $gallery = $event->photoGallery ?? abort(404);
+        $data = $request->validate([
+            'photo_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'photo_ids.*' => ['integer', Rule::exists('photos', 'id')->where('photo_gallery_id', $gallery->id)],
+            'person_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'person_ids.*' => ['integer', Rule::exists('photo_people', 'id')->where('photo_gallery_id', $gallery->id)],
+        ]);
+
+        $photoIds = array_values(array_unique(array_map('intval', $data['photo_ids'])));
+        $personIds = array_values(array_unique(array_map('intval', $data['person_ids'])));
+
+        DB::transaction(function () use ($personIds, $photoIds): void {
+            foreach ($personIds as $personId) {
+                $existing = DB::table('photo_person')->where('photo_person_id', $personId)->whereIn('photo_id', $photoIds)->pluck('photo_id')->all();
+                $new = array_diff($photoIds, $existing);
+                DB::table('photo_person')->where('photo_person_id', $personId)->whereIn('photo_id', $existing)->update(['source' => 'manual']);
+                DB::table('photo_person')->insert(array_map(fn (int $id): array => [
+                    'photo_id' => $id, 'photo_person_id' => $personId, 'region' => null, 'source' => 'manual', 'score' => null,
+                ], array_values($new)));
+            }
+        });
+
+        $c = count($personIds);
+        $p = count($photoIds);
+
+        return back()->with('status', ($c === 1 ? '1 criança marcada' : "{$c} crianças marcadas").' em '.($p === 1 ? '1 foto.' : "{$p} fotos."));
+    }
+
     /** Tira a criança da foto. O reconhecimento não volta a marcá-la ali. */
     public function removePhoto(PhotoPerson $person, Photo $photo): RedirectResponse
     {

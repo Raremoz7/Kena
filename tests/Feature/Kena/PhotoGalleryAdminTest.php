@@ -462,6 +462,32 @@ class PhotoGalleryAdminTest extends TestCase
         $this->assertFalse($photo->fresh()->hidden);
     }
 
+    public function test_panel_tags_many_children_in_many_photos_at_once(): void
+    {
+        $event = $this->event();
+        $gallery = $this->gallery($event);
+        $ana = PhotoPerson::create(['photo_gallery_id' => $gallery->id, 'name' => 'Ana']);
+        $bia = PhotoPerson::create(['photo_gallery_id' => $gallery->id, 'name' => 'Bia']);
+        $p1 = $this->photo($gallery, 'a.jpg');
+        $p2 = $this->photo($gallery, 'b.jpg');
+        $other = PhotoPerson::create(['photo_gallery_id' => $this->gallery($this->event())->id, 'name' => 'Fora']);
+
+        $this->actingAs($this->organizer(), 'painel')
+            ->post("/painel/fotos/{$event->id}/marcar-varias", [
+                'photo_ids' => [$p1->id, $p2->id],
+                'person_ids' => [$ana->id, $bia->id],
+            ])->assertSessionHas('status');
+
+        $this->assertSame(2, $ana->photos()->count());
+        $this->assertSame(2, $bia->photos()->count());
+
+        $this->actingAs($this->organizer(), 'painel')
+            ->post("/painel/fotos/{$event->id}/marcar-varias", [
+                'photo_ids' => [$p1->id],
+                'person_ids' => [$other->id],
+            ])->assertSessionHasErrors('person_ids.0');
+    }
+
     public function test_privacy_requests_show_in_panel_and_resolve_hides_person(): void
     {
         $event = $this->event();
