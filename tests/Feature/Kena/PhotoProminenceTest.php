@@ -149,6 +149,16 @@ class PhotoProminenceTest extends TestCase
             {
                 return new PhotoOriginal(__FILE__, 'a.jpg', 'image/jpeg');
             }
+
+            public function warm(Photo $photo): bool
+            {
+                return true;
+            }
+
+            public function warmMany(iterable $photos): array
+            {
+                return [];
+            }
         });
         $backfill = app(FaceSharpnessBackfill::class);
 

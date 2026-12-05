@@ -4,6 +4,7 @@ namespace App\Services\Photos\Drive;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -148,6 +149,59 @@ class DriveClient
             }
             $this->ensureOk($response);
         }
+    }
+
+    /**
+     * Baixa vários arquivos em paralelo (`$concurrency` por vez) com Http::pool
+     * e um sink por requisição. Um erro não derruba os outros: cada arquivo que
+     * falha no pool é tentado uma vez sozinho por download() (que tem retry), e
+     * o resultado traz a mensagem de erro por arquivo. Parcial é sempre apagado.
+     *
+     * @param  array<string, string>  $fileIdToDestination  id do arquivo => caminho de destino
+     * @return array<string, string|null> id do arquivo => null (ok) ou mensagem de erro
+     */
+    public function downloadMany(array $fileIdToDestination, int $concurrency = 4): array
+    {
+        if ($fileIdToDestination === []) {
+            return [];
+        }
+
+        $result = [];
+        $token = $this->accessToken();
+        $ids = array_map('strval', array_keys($fileIdToDestination));
+
+        try {
+            $responses = Http::pool(function (Pool $pool) use ($fileIdToDestination, $ids, $token): void {
+                foreach ($ids as $id) {
+                    $pool->as($id)->withToken($token)->acceptJson()->timeout(300)
+                        ->withOptions(['sink' => $fileIdToDestination[$id]])
+                        ->get(self::API."/files/{$id}", ['alt' => 'media', 'supportsAllDrives' => 'true']);
+                }
+            }, max(1, $concurrency));
+        } catch (Throwable) {
+            $responses = [];
+        }
+
+        foreach ($ids as $id) {
+            $response = $responses[$id] ?? null;
+            if ($response instanceof Response && $response->successful()) {
+                $result[$id] = null;
+
+                continue;
+            }
+
+            // Falha no pool: uma nova tentativa sozinho, com retry.
+            @unlink($fileIdToDestination[$id]);
+            try {
+                $this->download($id, $fileIdToDestination[$id]);
+                $result[$id] = null;
+            } catch (Throwable $e) {
+                @unlink($fileIdToDestination[$id]);
+                $result[$id] = $e->getMessage();
+            }
+        }
+
+        return $result;
     }
 
     /** @param  array<string, mixed>  $query */

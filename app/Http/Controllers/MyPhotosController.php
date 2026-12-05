@@ -150,19 +150,25 @@ class MyPhotosController extends Controller
 
             $missing = [];
             $usedNames = [];
-            foreach ($photos as $photo) {
-                $original = $this->originals->open($photo);
-                if ($original === null) {
-                    $missing[] = $photo->filename;
+            // Lotes de 4: aquece o lote em paralelo e escreve no zip logo em seguida,
+            // sem segurar o primeiro byte por todas as fotos (timeout do nginx).
+            foreach ($photos->chunk(4) as $batch) {
+                $this->originals->warmMany($batch);
 
-                    continue;
-                }
+                foreach ($batch as $photo) {
+                    $original = $this->originals->open($photo);
+                    if ($original === null) {
+                        $missing[] = $photo->filename;
 
-                try {
-                    $zip->addFileFromPath(self::uniqueName($original, $usedNames), $original->path);
-                } finally {
-                    // Libera o temporário mesmo se o cliente desconectar no meio.
-                    $original->release();
+                        continue;
+                    }
+
+                    try {
+                        $zip->addFileFromPath(self::uniqueName($original, $usedNames), $original->path);
+                    } finally {
+                        // Só apaga temporário; o arquivo do cache fica.
+                        $original->release();
+                    }
                 }
             }
 

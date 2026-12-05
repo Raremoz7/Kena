@@ -21,6 +21,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -39,6 +40,8 @@ class PhotoDriveTest extends TestCase
 
     private PhotoGallery $gallery;
 
+    private string $originalsCache;
+
     /** @var array<string, array{name: string, mime: string, parent: ?string, body: ?string}> */
     private array $files = [];
 
@@ -51,6 +54,8 @@ class PhotoDriveTest extends TestCase
 
         Storage::fake(config('kena.photos.disk'));
         Cache::flush();
+        $this->originalsCache = sys_get_temp_dir().'/kena-cache-drive-'.bin2hex(random_bytes(4));
+        config(['kena.photos.originals_cache_path' => $this->originalsCache]);
 
         $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         openssl_pkey_export($key, $pem);
@@ -81,6 +86,7 @@ class PhotoDriveTest extends TestCase
     protected function tearDown(): void
     {
         @unlink($this->credentials);
+        File::deleteDirectory($this->originalsCache);
         parent::tearDown();
     }
 
@@ -155,12 +161,12 @@ class PhotoDriveTest extends TestCase
 
         $original = $store->open($photo);
         $this->assertNotNull($original);
-        $this->assertTrue($original->temporary);
+        $this->assertFalse($original->temporary, 'o original fica no cache local');
         $this->assertSame($bytes, file_get_contents($original->path));
         $this->assertSame('a.jpg', $original->downloadName);
 
         $original->release();
-        $this->assertFileDoesNotExist($original->path);
+        $this->assertFileExists($original->path, 'release() não apaga o arquivo do cache');
     }
 
     public function test_local_refs_still_go_to_the_local_store(): void
@@ -193,7 +199,7 @@ class PhotoDriveTest extends TestCase
 
         $this->assertTrue(app(DrivePhotoOriginalStore::class)->has($photo));
         $this->assertNull(app(DrivePhotoOriginalStore::class)->open($photo));
-        $this->assertSame([], glob(sys_get_temp_dir().'/kena-original-*') ?: []);
+        $this->assertSame([], File::allFiles($this->originalsCache), 'nenhum parcial no cache');
     }
 
     public function test_clear_error_when_the_folder_was_not_shared_with_the_service_account(): void
