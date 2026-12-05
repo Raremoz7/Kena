@@ -8,6 +8,7 @@ use App\Models\Photo;
 use App\Models\PhotoFace;
 use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
+use App\Models\PhotoPrivacyRequest;
 use App\Models\User;
 use App\Services\Photos\PhotoOrderService;
 use App\Support\PhotoPriceTiers;
@@ -459,5 +460,33 @@ class PhotoGalleryAdminTest extends TestCase
 
         $this->put(route('admin.photos.sale', $photo), ['hidden' => true])->assertRedirect();
         $this->assertFalse($photo->fresh()->hidden);
+    }
+
+    public function test_privacy_requests_show_in_panel_and_resolve_hides_person(): void
+    {
+        $event = $this->event();
+        $gallery = $this->gallery($event);
+        $person = PhotoPerson::create(['photo_gallery_id' => $gallery->id, 'name' => 'Ana']);
+        $request = PhotoPrivacyRequest::create([
+            'photo_gallery_id' => $gallery->id,
+            'guardian_name' => 'Maria',
+            'contact' => 'maria@example.com',
+            'child_name' => 'Ana',
+        ]);
+
+        $this->actingAs($this->organizer(), 'painel')
+            ->get("/painel/fotos/{$event->id}/privacidade")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('admin/photo-privacy')
+                ->where('shell.privacyCount', 1)
+                ->has('requests', 1));
+
+        $this->actingAs($this->organizer(), 'painel')
+            ->put("/painel/fotos/privacidade/{$request->id}", ['person_id' => $person->id])
+            ->assertSessionHas('status');
+
+        $this->assertTrue((bool) $person->fresh()->hidden);
+        $this->assertSame(PhotoPrivacyRequest::STATUS_DONE, $request->fresh()->status);
     }
 }

@@ -11,6 +11,7 @@ use App\Models\Photo;
 use App\Models\PhotoFace;
 use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
+use App\Models\PhotoPrivacyRequest;
 use App\Models\User;
 use App\Services\Photos\Drive\DriveClient;
 use App\Services\Photos\Drive\DriveFolderSource;
@@ -457,6 +458,55 @@ class PhotoGalleryController extends Controller
         return back()->with('status', $data['hidden'] ? 'Pessoa escondida do filtro por rosto.' : 'Pessoa de volta ao filtro por rosto.');
     }
 
+    /** Pedidos de responsáveis para tirar a criança do filtro por rosto. */
+    public function privacy(Event $event): Response
+    {
+        $gallery = $this->galleryOf($event);
+
+        $requests = PhotoPrivacyRequest::where('photo_gallery_id', $gallery->id)
+            ->orderByRaw('case when status = ? then 0 else 1 end', [PhotoPrivacyRequest::STATUS_PENDING])
+            ->latest('id')
+            ->get()
+            ->map(fn (PhotoPrivacyRequest $r): array => [
+                'id' => $r->id,
+                'guardianName' => $r->guardian_name,
+                'childName' => $r->child_name,
+                'contact' => $r->contact,
+                'message' => $r->message,
+                'done' => $r->status === PhotoPrivacyRequest::STATUS_DONE,
+                'createdAt' => $r->created_at?->toIso8601String(),
+            ])->values();
+
+        $people = $gallery->people()->orderBy('name')->get(['id', 'name', 'hidden'])
+            ->map(fn (PhotoPerson $p): array => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'hidden' => (bool) $p->hidden,
+            ])->values();
+
+        return Inertia::render('admin/photo-privacy', [
+            'shell' => $this->shell($event, $gallery),
+            'requests' => $requests,
+            'people' => $people,
+        ]);
+    }
+
+    /** Marca o pedido como tratado; com uma pessoa escolhida, também a esconde do filtro. */
+    public function resolvePrivacy(Request $request, PhotoPrivacyRequest $privacyRequest): RedirectResponse
+    {
+        $data = $request->validate(['person_id' => ['nullable', 'integer']]);
+
+        if (filled($data['person_id'] ?? null)) {
+            $person = PhotoPerson::where('photo_gallery_id', $privacyRequest->photo_gallery_id)
+                ->findOrFail((int) $data['person_id']);
+            $person->update(['hidden' => true]);
+        }
+
+        $privacyRequest->update(['status' => PhotoPrivacyRequest::STATUS_DONE]);
+
+        return back()->with('status', 'Pedido tratado.');
+    }
+
     /** Tira uma foto da galeria pública e da venda, ou devolve. A foto continua guardada. */
     public function toggleSale(Request $request, Photo $photo): RedirectResponse
     {
@@ -688,6 +738,9 @@ class PhotoGalleryController extends Controller
             'status' => $gallery?->status,
             'photoCount' => $gallery?->photos()->count() ?? 0,
             'peopleCount' => $gallery?->people()->count() ?? 0,
+            'privacyCount' => $gallery
+                ? PhotoPrivacyRequest::where('photo_gallery_id', $gallery->id)->where('status', PhotoPrivacyRequest::STATUS_PENDING)->count()
+                : 0,
         ];
     }
 

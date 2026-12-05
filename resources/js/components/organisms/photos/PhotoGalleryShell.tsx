@@ -14,9 +14,10 @@ export interface GalleryShellData {
     status: 'draft' | 'published' | null;
     photoCount: number;
     peopleCount: number;
+    privacyCount?: number;
 }
 
-type Tab = 'ajustes' | 'pessoas' | 'fotos';
+type Tab = 'ajustes' | 'pessoas' | 'fotos' | 'privacidade';
 
 /**
  * Moldura das telas da galeria de um evento: título, status, publicar/despublicar
@@ -54,6 +55,12 @@ export function PhotoGalleryShell({
             label: 'Fotos',
             href: `${base}/galeria`,
             count: shell.photoCount,
+        },
+        {
+            key: 'privacidade',
+            label: 'Privacidade',
+            href: `${base}/privacidade`,
+            count: shell.privacyCount || undefined,
         },
     ];
 
