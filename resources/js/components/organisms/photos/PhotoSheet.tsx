@@ -38,7 +38,7 @@ export function PhotoSheet({
                         // celular: folha de baixo
                         'inset-x-0 bottom-0 max-h-[88dvh] rounded-t-[20px] border-t data-[state=open]:slide-in-from-bottom',
                         variant === 'side'
-                            ? 'sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:w-[26rem] sm:rounded-none sm:border-t-0 sm:border-l sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=open]:slide-in-from-right'
+                            ? 'sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:w-[32rem] sm:rounded-none sm:border-t-0 sm:border-l sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=open]:slide-in-from-right'
                             : 'sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-h-[80dvh] sm:w-[40rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-card sm:border sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=open]:zoom-in-95',
                     )}
                 >
