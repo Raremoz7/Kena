@@ -6,9 +6,11 @@ import { EmptyState } from '@/components/molecules/EmptyState';
 import { Pagination } from '@/components/molecules/Pagination';
 import type { Paginator } from '@/components/molecules/Pagination';
 import type { DriveState } from '@/components/organisms/photos/DriveImportSection';
+import { FaceFilter } from '@/components/organisms/photos/FaceFilter';
 import { ImportProgress } from '@/components/organisms/photos/ImportProgress';
 import { PhotoGalleryShell } from '@/components/organisms/photos/PhotoGalleryShell';
 import type { GalleryShellData } from '@/components/organisms/photos/PhotoGalleryShell';
+import type { GalleryPerson } from '@/lib/photos/types';
 import { cn } from '@/lib/utils';
 
 interface PhotoRow {
@@ -17,6 +19,18 @@ interface PhotoRow {
     thumb: string;
     group: string | null;
     people: string[];
+    forSale: boolean;
+    suggestions: number;
+}
+
+interface PersonRow extends GalleryPerson {
+    hidden: boolean;
+}
+
+interface Query {
+    turma: string;
+    mostrar: string;
+    pessoas: number[];
 }
 
 interface Group {
@@ -125,26 +139,87 @@ export default function PhotoPhotos({
     shell,
     drive,
     photos,
-    filter,
+    turma,
+    mostrar,
+    selectedPeople,
+    people,
     groups,
     noGroupCount,
     untaggedCount,
+    forSaleCount,
+    suggestedCount,
+    hiddenPersonCount,
     hideUntagged,
     totalCount,
 }: {
     shell: GalleryShellData;
     drive: DriveState;
     photos: Paginator<PhotoRow>;
-    filter: string;
+    turma: string;
+    mostrar: string;
+    selectedPeople: number[];
+    people: PersonRow[];
     groups: Group[];
     noGroupCount: number;
     untaggedCount: number;
+    forSaleCount: number;
+    suggestedCount: number;
+    hiddenPersonCount: number;
     hideUntagged: boolean;
     totalCount: number;
 }) {
     const base = `/painel/fotos/${shell.event.id}/galeria`;
     const running = isRunning(drive);
     const [savingHidden, setSavingHidden] = useState(false);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const current: Query = { turma, mostrar, pessoas: selectedPeople };
+    const filtering =
+        turma !== '' || mostrar !== '' || selectedPeople.length > 0;
+    const pickerPeople: GalleryPerson[] = people.map((p) => ({
+        id: p.id,
+        name: p.hidden ? `${p.name} (oculta)` : p.name,
+        face: p.face,
+        count: p.count,
+    }));
+
+    function query(next: Query) {
+        const params: Record<string, string> = {};
+
+        if (next.turma) {
+            params.turma = next.turma;
+        }
+
+        if (next.mostrar) {
+            params.mostrar = next.mostrar;
+        }
+
+        if (next.pessoas.length > 0) {
+            params.pessoas = next.pessoas.join(',');
+        }
+
+        return params;
+    }
+
+    function href(next: Partial<Query>) {
+        const qs = new URLSearchParams(
+            query({ ...current, ...next }),
+        ).toString();
+
+        return qs ? `${base}?${qs}` : base;
+    }
+
+    function togglePerson(id: number) {
+        router.get(
+            base,
+            query({
+                ...current,
+                pessoas: selectedPeople.includes(id)
+                    ? selectedPeople.filter((x) => x !== id)
+                    : [...selectedPeople, id],
+            }),
+            { preserveScroll: true, preserveState: true },
+        );
+    }
     const untaggedLabel =
         untaggedCount === 1
             ? '1 foto sem criança marcada:'
@@ -201,22 +276,116 @@ export default function PhotoPhotos({
                     </div>
                 ) : (
                     <>
+                        {people.length > 0 && (
+                            <section className="mb-5" aria-label="Pessoas">
+                                <p className="mb-2 font-body text-sm font-semibold text-foreground">
+                                    Pessoas
+                                </p>
+                                <FaceFilter
+                                    people={pickerPeople}
+                                    selected={selectedPeople}
+                                    onToggle={togglePerson}
+                                    onClear={() =>
+                                        router.get(
+                                            base,
+                                            query({ ...current, pessoas: [] }),
+                                            {
+                                                preserveScroll: true,
+                                                preserveState: true,
+                                            },
+                                        )
+                                    }
+                                    pickerOpen={pickerOpen}
+                                    onPickerOpenChange={setPickerOpen}
+                                />
+                            </section>
+                        )}
                         <div
                             role="group"
-                            aria-label="Filtrar por turma"
-                            className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+                            aria-label="Filtrar por situação"
+                            className="-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
                         >
-                            <Chip href={base} active={filter === ''}>
+                            <Chip
+                                href={href({ mostrar: '' })}
+                                active={mostrar === ''}
+                            >
                                 Todas
                                 <span className="tabular-nums opacity-70">
                                     {totalCount}
                                 </span>
                             </Chip>
+                            {hideUntagged && (
+                                <Chip
+                                    href={href({ mostrar: 'avenda' })}
+                                    active={mostrar === 'avenda'}
+                                >
+                                    Na galeria e à venda
+                                    <span className="tabular-nums opacity-70">
+                                        {forSaleCount}
+                                    </span>
+                                </Chip>
+                            )}
+                            {hideUntagged && (
+                                <Chip
+                                    href={href({ mostrar: 'fora' })}
+                                    active={mostrar === 'fora'}
+                                >
+                                    Ocultas da galeria
+                                    <span className="tabular-nums opacity-70">
+                                        {totalCount - forSaleCount}
+                                    </span>
+                                </Chip>
+                            )}
+                            {untaggedCount > 0 && (
+                                <Chip
+                                    href={href({ mostrar: 'ninguem' })}
+                                    active={mostrar === 'ninguem'}
+                                >
+                                    Sem criança marcada
+                                    <span className="tabular-nums opacity-70">
+                                        {untaggedCount}
+                                    </span>
+                                </Chip>
+                            )}
+                            {suggestedCount > 0 && (
+                                <Chip
+                                    href={href({ mostrar: 'sugestoes' })}
+                                    active={mostrar === 'sugestoes'}
+                                >
+                                    Com sugestões
+                                    <span className="tabular-nums opacity-70">
+                                        {suggestedCount}
+                                    </span>
+                                </Chip>
+                            )}
+                            {hiddenPersonCount > 0 && (
+                                <Chip
+                                    href={href({ mostrar: 'oculta' })}
+                                    active={mostrar === 'oculta'}
+                                >
+                                    Com pessoa oculta
+                                    <span className="tabular-nums opacity-70">
+                                        {hiddenPersonCount}
+                                    </span>
+                                </Chip>
+                            )}
+                        </div>
+                        <div
+                            role="group"
+                            aria-label="Filtrar por turma"
+                            className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+                        >
+                            <Chip
+                                href={href({ turma: '' })}
+                                active={turma === ''}
+                            >
+                                Todas as turmas
+                            </Chip>
                             {groups.map((g) => (
                                 <Chip
                                     key={g.id}
-                                    href={`${base}?turma=${g.id}`}
-                                    active={filter === String(g.id)}
+                                    href={href({ turma: String(g.id) })}
+                                    active={turma === String(g.id)}
                                 >
                                     {g.name}
                                     <span className="tabular-nums opacity-70">
@@ -226,23 +395,12 @@ export default function PhotoPhotos({
                             ))}
                             {noGroupCount > 0 && (
                                 <Chip
-                                    href={`${base}?turma=sem`}
-                                    active={filter === 'sem'}
+                                    href={href({ turma: 'sem' })}
+                                    active={turma === 'sem'}
                                 >
                                     Sem turma
                                     <span className="tabular-nums opacity-70">
                                         {noGroupCount}
-                                    </span>
-                                </Chip>
-                            )}
-                            {untaggedCount > 0 && (
-                                <Chip
-                                    href={`${base}?turma=ninguem`}
-                                    active={filter === 'ninguem'}
-                                >
-                                    Sem criança marcada
-                                    <span className="tabular-nums opacity-70">
-                                        {untaggedCount}
                                     </span>
                                 </Chip>
                             )}
@@ -281,9 +439,22 @@ export default function PhotoPhotos({
                             </div>
                         )}
 
+                        {filtering && (
+                            <p className="mb-3 font-body text-sm text-muted-foreground">
+                                {photos.total ?? photos.data.length} fotos com
+                                esses filtros.{' '}
+                                <Link
+                                    href={base}
+                                    preserveScroll
+                                    className="underline underline-offset-4 hover:text-foreground"
+                                >
+                                    Limpar filtros
+                                </Link>
+                            </p>
+                        )}
                         {photos.data.length === 0 ? (
                             <p className="py-10 text-center font-body text-sm text-muted-foreground">
-                                Nenhuma foto nesta turma.
+                                Nenhuma foto com esses filtros.
                             </p>
                         ) : (
                             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
@@ -292,7 +463,26 @@ export default function PhotoPhotos({
                                         key={photo.id}
                                         className="overflow-hidden rounded-card border border-border bg-surface"
                                     >
-                                        <div className="aspect-[4/3] bg-surface-2">
+                                        <div className="relative aspect-[4/3] bg-surface-2">
+                                            {(!photo.forSale ||
+                                                photo.suggestions > 0) && (
+                                                <div className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">
+                                                    {!photo.forSale && (
+                                                        <span className="rounded-badge bg-bg/90 px-1.5 py-0.5 font-body text-[11px] font-semibold text-foreground">
+                                                            Oculta
+                                                        </span>
+                                                    )}
+                                                    {photo.suggestions > 0 && (
+                                                        <span className="rounded-badge bg-accent px-1.5 py-0.5 font-body text-[11px] font-semibold text-accent-fg">
+                                                            {photo.suggestions}{' '}
+                                                            {photo.suggestions ===
+                                                            1
+                                                                ? 'sugestão'
+                                                                : 'sugestões'}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
                                             <img
                                                 src={photo.thumb}
                                                 alt={photo.filename}
