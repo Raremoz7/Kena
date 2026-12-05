@@ -149,6 +149,77 @@ class PhotoPurchaseTest extends TestCase
                 ->where('galleries.0.photos.0.available', true));
     }
 
+    public function test_zip_streams_only_the_purchased_photos(): void
+    {
+        [$gallery, $photos] = $this->makeGallery(3, withOriginals: true);
+        $buyer = User::factory()->create();
+        $this->paidOrder($buyer, $gallery, [$photos[0]->id, $photos[1]->id]);
+
+        $response = $this->actingAs($buyer)->get(route('photos.mine.zip', $gallery))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/zip')
+            ->assertHeader('x-accel-buffering', 'no');
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('cache-control'));
+        $this->assertStringContainsString('fotos-', (string) $response->headers->get('content-disposition'));
+
+        $entries = $this->zipEntries($response->streamedContent());
+
+        $this->assertCount(2, $entries);
+        $this->assertSame('original-'.$photos[0]->id, $entries['PALCO_0001.jpg'] ?? null);
+        $this->assertSame('original-'.$photos[1]->id, $entries['PALCO_0002.jpg'] ?? null);
+        $this->assertArrayNotHasKey('PALCO_0003.jpg', $entries);
+        $this->assertArrayNotHasKey('LEIA-ME.txt', $entries);
+    }
+
+    public function test_zip_lists_photos_without_original_in_the_readme(): void
+    {
+        [$gallery, $photos] = $this->makeGallery(2, withOriginals: true);
+        $buyer = User::factory()->create();
+        $this->paidOrder($buyer, $gallery, [$photos[0]->id, $photos[1]->id]);
+        $photos[1]->update(['original_ref' => null]);
+
+        $response = $this->actingAs($buyer)->get(route('photos.mine.zip', $gallery))->assertOk();
+        $entries = $this->zipEntries($response->streamedContent());
+
+        $this->assertSame('original-'.$photos[0]->id, $entries['PALCO_0001.jpg'] ?? null);
+        $this->assertArrayNotHasKey('PALCO_0002.jpg', $entries);
+        $this->assertStringContainsString('PALCO_0002.jpg', $entries['LEIA-ME.txt'] ?? '');
+    }
+
+    public function test_zip_warns_and_does_not_stream_when_no_original_exists(): void
+    {
+        [$gallery, $photos] = $this->makeGallery(1);
+        $buyer = User::factory()->create();
+        $this->paidOrder($buyer, $gallery, [$photos[0]->id]);
+
+        $this->actingAs($buyer)->from(route('photos.mine'))->get(route('photos.mine.zip', $gallery))
+            ->assertRedirect(route('photos.mine'))
+            ->assertSessionHas('warning');
+    }
+
+    /**
+     * Abre o .zip transmitido e devolve nome da entrada => conteúdo.
+     *
+     * @return array<string, string>
+     */
+    private function zipEntries(string $content): array
+    {
+        $path = tempnam(sys_get_temp_dir(), 'kena-zip-teste-');
+        file_put_contents($path, $content);
+
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true, 'O conteúdo transmitido não é um .zip válido.');
+
+        $entries = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entries[(string) $zip->getNameIndex($i)] = (string) $zip->getFromIndex($i);
+        }
+        $zip->close();
+        @unlink($path);
+
+        return $entries;
+    }
+
     public function test_card_payment_approved_on_the_spot_releases_the_photos(): void
     {
         [$gallery, $photos] = $this->makeGallery(1, withOriginals: true);

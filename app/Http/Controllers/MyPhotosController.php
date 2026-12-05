@@ -20,6 +20,9 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use ZipStream\CompressionMethod;
+use ZipStream\ZipStream;
 
 /**
  * "Minhas fotos": as fotos compradas (pedido pago) com download de cada uma
@@ -110,8 +113,12 @@ class MyPhotosController extends Controller
         return $response;
     }
 
-    /** Todas as fotos compradas de uma galeria num .zip. */
-    public function zip(Request $request, PhotoGallery $gallery): BinaryFileResponse|RedirectResponse
+    /**
+     * Todas as fotos compradas de uma galeria num .zip, transmitido em streaming:
+     * a resposta começa na hora e cada original é baixado, escrito no zip e
+     * liberado antes de passar para o próximo (nada de montar tudo em disco antes).
+     */
+    public function zip(Request $request, PhotoGallery $gallery): StreamedResponse|RedirectResponse
     {
         /** @var User $user */
         $user = $request->user('web');
@@ -119,53 +126,58 @@ class MyPhotosController extends Controller
         $photos = $gallery->photos()->whereIn('id', $ids)->get();
         abort_if($photos->isEmpty(), 404);
 
-        $zipPath = tempnam(sys_get_temp_dir(), 'kena-fotos-');
-        $zip = new \ZipArchive;
-        if ($zipPath === false || $zip->open($zipPath, \ZipArchive::OVERWRITE) !== true) {
-            return back()->with('warning', 'Não foi possível montar o .zip agora. Tente de novo em instantes.');
-        }
-
-        $opened = [];
-        $missing = [];
-        $usedNames = [];
-        foreach ($photos as $photo) {
-            $original = $this->originals->open($photo);
-            if ($original === null) {
-                $missing[] = $photo->filename;
-
-                continue;
-            }
-            $opened[] = $original;
-            $entryName = self::uniqueName($original, $usedNames);
-            $zip->addFile($original->path, $entryName);
-            // Foto já é comprimida: guardar sem recomprimir economiza CPU.
-            $zip->setCompressionName($entryName, \ZipArchive::CM_STORE);
-        }
-
-        if ($opened === []) {
-            $zip->close();
-            @unlink($zipPath);
-
+        // Depois que o stream começa não dá mais para redirecionar com aviso:
+        // confere antes se pelo menos uma foto tem original.
+        if (! $photos->contains(fn (Photo $photo): bool => $this->originals->has($photo))) {
             return back()->with('warning', 'Os originais destas fotos ainda estão sendo preparados. Assim que chegarem, o .zip fica disponível aqui.');
-        }
-
-        if ($missing !== []) {
-            $zip->addFromString('LEIA-ME.txt', "Estas fotos ainda não têm o original disponível e ficaram de fora deste arquivo:\r\n\r\n"
-                .implode("\r\n", $missing)
-                ."\r\n\r\nAssim que chegarem, baixe de novo em Minhas fotos.\r\n");
-        }
-        $zip->close();
-        foreach ($opened as $original) {
-            $original->release();
         }
 
         $gallery->loadMissing('event');
         $name = 'fotos-'.Str::slug((string) $gallery->event->title).'.zip';
 
-        return response()->download($zipPath, $name, [
+        return response()->streamDownload(function () use ($photos, $name): void {
+            // O download de dezenas de originais pode passar do limite padrão do PHP.
+            set_time_limit(0);
+            ignore_user_abort(false);
+
+            $zip = new ZipStream(
+                sendHttpHeaders: false,
+                outputName: $name,
+                defaultCompressionMethod: CompressionMethod::STORE, // JPEG já é comprimido
+                defaultEnableZeroHeader: true, // não precisa saber o tamanho antes
+                flushOutput: true,
+            );
+
+            $missing = [];
+            $usedNames = [];
+            foreach ($photos as $photo) {
+                $original = $this->originals->open($photo);
+                if ($original === null) {
+                    $missing[] = $photo->filename;
+
+                    continue;
+                }
+
+                try {
+                    $zip->addFileFromPath(self::uniqueName($original, $usedNames), $original->path);
+                } finally {
+                    // Libera o temporário mesmo se o cliente desconectar no meio.
+                    $original->release();
+                }
+            }
+
+            if ($missing !== []) {
+                $zip->addFile('LEIA-ME.txt', "Estas fotos ainda não têm o original disponível e ficaram de fora deste arquivo:\r\n\r\n"
+                    .implode("\r\n", $missing)
+                    ."\r\n\r\nAssim que chegarem, baixe de novo em Minhas fotos.\r\n");
+            }
+
+            $zip->finish();
+        }, $name, [
             'Content-Type' => 'application/zip',
             'Cache-Control' => 'private, no-store',
-        ])->deleteFileAfterSend();
+            'X-Accel-Buffering' => 'no', // o nginx não segura o buffer
+        ]);
     }
 
     /** Só quem comprou (pedido pago) baixa. Para os outros a foto "não existe". */
