@@ -75,13 +75,131 @@ const normalize = (s: string) =>
         .toLowerCase()
         .trim();
 
-const LIST_ID = 'kena-taggable-people';
+const MENU_CLASS =
+    'absolute left-0 right-0 z-30 mt-1 max-h-60 min-w-40 overflow-y-auto rounded-card border border-border-strong bg-bg p-1 shadow-lg';
+
+const Chevron = ({ open }: { open?: boolean }) => (
+    <svg
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className={cn('shrink-0 transition-transform', open && 'rotate-180')}
+    >
+        <path d="M6 9l6 6 6-6" />
+    </svg>
+);
+
+/** Quadrado de seleção da foto: grande o bastante para o dedo, vinho quando marcado. */
+function SelectSquare({
+    checked,
+    onChange,
+    label,
+}: {
+    checked: boolean;
+    onChange: () => void;
+    label: string;
+}) {
+    return (
+        <label className="absolute top-1.5 right-1.5 z-10 flex size-8 cursor-pointer items-center justify-center">
+            <input
+                type="checkbox"
+                checked={checked}
+                onChange={onChange}
+                aria-label={label}
+                className="peer sr-only"
+            />
+            <span
+                className={cn(
+                    'flex size-6 items-center justify-center rounded-[7px] border-2 border-white bg-black/35 text-accent-fg shadow-md backdrop-blur-sm transition-all',
+                    'hover:scale-110 hover:bg-black/50',
+                    'peer-checked:border-accent peer-checked:bg-accent',
+                    'peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2',
+                    '[&_svg]:scale-50 [&_svg]:opacity-0 [&_svg]:transition-all peer-checked:[&_svg]:scale-100 peer-checked:[&_svg]:opacity-100',
+                )}
+            >
+                <Icon name="check" size={14} strokeWidth={3} />
+            </span>
+        </label>
+    );
+}
+
+/** Troca de quantidade por página: botão que abre uma lista, no lugar do select nativo. */
+function PerPageSelect({
+    value,
+    options,
+    onChange,
+}: {
+    value: number;
+    options: number[];
+    onChange: (n: number) => void;
+}) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <div
+            className="relative"
+            onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) {
+                    setOpen(false);
+                }
+            }}
+            onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+        >
+            <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                onClick={() => setOpen((o) => !o)}
+                className="inline-flex min-h-9 min-w-20 items-center justify-between gap-2 rounded-btn border border-border-strong bg-bg px-3 font-body text-sm font-semibold text-foreground transition-colors outline-none hover:bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/20"
+            >
+                {value}
+                <Chevron open={open} />
+            </button>
+            {open && (
+                <ul
+                    role="listbox"
+                    className={cn(MENU_CLASS, 'right-auto w-28')}
+                >
+                    {options.map((n) => (
+                        <li key={n} role="option" aria-selected={n === value}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setOpen(false);
+
+                                    if (n !== value) {
+                                        onChange(n);
+                                    }
+                                }}
+                                className={cn(
+                                    'flex w-full items-center justify-between rounded-btn px-3 py-2 text-left font-body text-sm transition-colors outline-none hover:bg-surface-2 focus-visible:bg-surface-2',
+                                    n === value
+                                        ? 'font-semibold text-accent-text'
+                                        : 'text-foreground',
+                                )}
+                            >
+                                {n}
+                                {n === value && <Icon name="check" size={14} />}
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}
 
 /**
- * Campo de nome com sugestões (datalist do navegador): digita parte do nome,
- * sem acento ou maiúscula, e escolhe. `onPick` recebe o id quando o texto bate
- * com uma criança (ou é o único nome que contém o texto) e null caso contrário.
- * Com `commitOnPick`, marca ao escolher a sugestão ou apertar Enter e limpa o campo.
+ * Campo de nome com lista de sugestões própria: digita parte do nome, sem
+ * acento ou maiúscula, e escolhe com o mouse ou com as setas e Enter. `onPick`
+ * recebe o id quando o texto bate com uma criança (ou é o único nome que contém
+ * o texto) e null caso contrário. Com `commitOnPick`, marca ao escolher e limpa o campo.
  */
 function PersonAutocomplete({
     people,
@@ -101,78 +219,138 @@ function PersonAutocomplete({
     commitOnPick?: boolean;
 }) {
     const [text, setText] = useState('');
+    const [open, setOpen] = useState(false);
+    const [active, setActive] = useState(0);
+    const q = normalize(text);
+    const matches = people.filter((p) => normalize(p.name).includes(q));
+    const chosen = people.find((p) => normalize(p.name) === q);
 
     function resolve(value: string): number | null {
-        const q = normalize(value);
+        const n = normalize(value);
 
-        if (q === '') {
+        if (n === '') {
             return null;
         }
 
-        const exact = people.find((p) => normalize(p.name) === q);
+        const exact = people.find((p) => normalize(p.name) === n);
 
         if (exact) {
             return exact.id;
         }
 
-        const found = people.filter((p) => normalize(p.name).includes(q));
+        const found = people.filter((p) => normalize(p.name).includes(n));
 
         return found.length === 1 ? found[0].id : null;
     }
 
+    function pick(p: { id: number; name: string }) {
+        setOpen(false);
+        onPick(p.id);
+        setText(commitOnPick ? '' : p.name);
+    }
+
     return (
-        <input
-            type="text"
-            list={LIST_ID}
-            value={text}
-            placeholder={placeholder}
-            aria-label={ariaLabel}
-            autoComplete="off"
-            onChange={(e) => {
-                const value = e.target.value;
-                setText(value);
+        <div className="relative">
+            <input
+                type="text"
+                role="combobox"
+                aria-expanded={open}
+                aria-autocomplete="list"
+                value={text}
+                placeholder={placeholder}
+                aria-label={ariaLabel}
+                autoComplete="off"
+                onFocus={() => setOpen(true)}
+                onBlur={() => setOpen(false)}
+                onChange={(e) => {
+                    setText(e.target.value);
+                    setOpen(true);
+                    setActive(0);
 
-                if (commitOnPick) {
-                    // Escolher uma sugestão da lista não é digitação:
-                    // o navegador manda insertReplacementText (ou um evento sem inputType).
-                    const type = (e.nativeEvent as InputEvent).inputType;
-                    const fromList =
-                        type === undefined || type === 'insertReplacementText';
-                    const picked = fromList
-                        ? people.find(
-                              (p) => normalize(p.name) === normalize(value),
-                          )
-                        : undefined;
-
-                    if (picked) {
-                        onPick(picked.id);
-                        setText('');
+                    if (!commitOnPick) {
+                        onPick(resolve(e.target.value));
                     }
+                }}
+                onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                        setOpen(false);
+                    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setOpen(true);
+                        setActive((a) =>
+                            Math.max(
+                                0,
+                                Math.min(
+                                    matches.length - 1,
+                                    a + (e.key === 'ArrowDown' ? 1 : -1),
+                                ),
+                            ),
+                        );
+                    } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const target =
+                            open && matches[active]
+                                ? matches[active]
+                                : people.find((p) => p.id === resolve(text));
 
-                    return;
-                }
+                        if (target) {
+                            const was =
+                                !commitOnPick && chosen?.id === target.id;
+                            pick(target);
 
-                onPick(resolve(value));
-            }}
-            onKeyDown={(e) => {
-                if (e.key !== 'Enter') {
-                    return;
-                }
-
-                e.preventDefault();
-                const id = resolve(text);
-
-                if (commitOnPick) {
-                    if (id !== null) {
-                        onPick(id);
-                        setText('');
+                            // Já escolhida e Enter de novo: confirma a marcação em lote.
+                            if (was) {
+                                onEnter?.();
+                            }
+                        } else if (!commitOnPick) {
+                            onEnter?.();
+                        }
                     }
-                } else if (id !== null) {
-                    onEnter?.();
-                }
-            }}
-            className={className}
-        />
+                }}
+                className={className}
+            />
+            {open && (
+                <ul role="listbox" className={MENU_CLASS}>
+                    {matches.length === 0 ? (
+                        <li className="px-3 py-2 font-body text-sm text-muted-foreground">
+                            Nenhuma criança com esse nome
+                        </li>
+                    ) : (
+                        matches.map((p, i) => (
+                            <li
+                                key={p.id}
+                                role="option"
+                                aria-selected={chosen?.id === p.id}
+                            >
+                                <button
+                                    type="button"
+                                    tabIndex={-1}
+                                    // mousedown antes do blur do campo: a lista não fecha antes do clique.
+                                    onMouseDown={(e) => {
+                                        e.preventDefault();
+                                        pick(p);
+                                    }}
+                                    onMouseEnter={() => setActive(i)}
+                                    className={cn(
+                                        'flex w-full items-center justify-between gap-2 rounded-btn px-3 py-2 text-left font-body text-sm text-foreground transition-colors',
+                                        i === active && 'bg-surface-2',
+                                    )}
+                                >
+                                    <span className="truncate">{p.name}</span>
+                                    {chosen?.id === p.id && (
+                                        <Icon
+                                            name="check"
+                                            size={14}
+                                            className="shrink-0 text-accent-text"
+                                        />
+                                    )}
+                                </button>
+                            </li>
+                        ))
+                    )}
+                </ul>
+            )}
+        </div>
     );
 }
 
@@ -663,29 +841,23 @@ export default function PhotoPhotos({
                             </p>
                         )}
                         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 font-body text-sm text-muted-foreground">
-                            <label className="flex items-center gap-2">
+                            <div className="flex items-center gap-2">
                                 Fotos por página
-                                <select
+                                <PerPageSelect
                                     value={perPage}
-                                    onChange={(e) =>
+                                    options={perPageOptions}
+                                    onChange={(n) =>
                                         router.get(
                                             base,
                                             {
                                                 ...query(current),
-                                                por_pagina: e.target.value,
+                                                por_pagina: String(n),
                                             },
                                             { preserveScroll: true },
                                         )
                                     }
-                                    className="min-h-9 rounded-btn border border-border-strong bg-bg px-2 text-foreground"
-                                >
-                                    {perPageOptions.map((n) => (
-                                        <option key={n} value={n}>
-                                            {n}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
+                                />
+                            </div>
                             {photos.data.length > 0 && (
                                 <button
                                     type="button"
@@ -705,11 +877,6 @@ export default function PhotoPhotos({
                                 </button>
                             )}
                         </div>
-                        <datalist id={LIST_ID}>
-                            {taggablePeople.map((p) => (
-                                <option key={p.id} value={p.name} />
-                            ))}
-                        </datalist>
                         {selected.length > 0 && (
                             <div className="sticky top-2 z-20 mb-3 flex flex-col gap-2 rounded-card border border-accent bg-surface px-4 py-3 shadow-lg sm:flex-row sm:items-center">
                                 <p className="font-body text-sm font-semibold text-foreground">
@@ -756,19 +923,22 @@ export default function PhotoPhotos({
                                 {photos.data.map((photo) => (
                                     <li
                                         key={photo.id}
-                                        className="overflow-hidden rounded-card border border-border bg-surface"
+                                        className={cn(
+                                            'rounded-card border bg-surface transition-shadow',
+                                            selected.includes(photo.id)
+                                                ? 'border-accent ring-2 ring-accent'
+                                                : 'border-border',
+                                        )}
                                     >
-                                        <div className="relative aspect-[4/3] bg-surface-2">
-                                            <input
-                                                type="checkbox"
+                                        <div className="relative aspect-[4/3] overflow-hidden rounded-t-[calc(var(--radius-card)-1px)] bg-surface-2">
+                                            <SelectSquare
                                                 checked={selected.includes(
                                                     photo.id,
                                                 )}
                                                 onChange={() =>
                                                     toggleSelected(photo.id)
                                                 }
-                                                aria-label={`Selecionar ${photo.filename}`}
-                                                className="absolute top-1.5 right-1.5 z-10 size-5 cursor-pointer accent-[var(--color-accent)]"
+                                                label={`Selecionar ${photo.filename}`}
                                             />
                                             {(!photo.forSale ||
                                                 photo.suggestions > 0) && (
