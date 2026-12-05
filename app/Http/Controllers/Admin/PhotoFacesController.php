@@ -62,7 +62,7 @@ class PhotoFacesController extends Controller
             ->get(['photo_id', 'box'])
             ->mapWithKeys(fn (PhotoFace $f): array => [$f->photo_id => $f->box]);
 
-        $tagged = $person->photos()->orderBy('position')->get()
+        $tagged = $person->photos()->orderedByEnvironment()->get()
             ->map(function (Photo $p) use ($faceBoxes): array {
                 /** @var object{source: ?string, score: ?float, region: ?string} $pivot */
                 $pivot = $p->getRelation('pivot');
@@ -91,7 +91,7 @@ class PhotoFacesController extends Controller
 
         $others = $gallery->photos()
             ->whereNotIn('id', $taggedIds)
-            ->orderBy('position')
+            ->orderedByEnvironment()
             ->paginate(self::ADD_PER_PAGE)
             ->withQueryString()
             ->through(fn (Photo $p): array => self::photoRow($p));
