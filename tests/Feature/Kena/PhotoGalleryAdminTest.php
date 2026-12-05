@@ -9,9 +9,11 @@ use App\Models\PhotoFace;
 use App\Models\PhotoGallery;
 use App\Models\PhotoPerson;
 use App\Models\User;
+use App\Services\Photos\PhotoOrderService;
 use App\Support\PhotoPriceTiers;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Tests\Feature\Kena\Concerns\MakesKenaData;
 use Tests\TestCase;
 
@@ -393,5 +395,47 @@ class PhotoGalleryAdminTest extends TestCase
         $this->get($url.'?mostrar=sugestoes')->assertInertia(fn ($p) => $p->has('photos.data', 1)->where('photos.data.0.suggestions', 1));
         $this->get($url.'?mostrar=oculta')->assertInertia(fn ($p) => $p->has('photos.data', 1));
         $this->get($url.'?pessoas='.$ana->id)->assertInertia(fn ($p) => $p->has('photos.data', 1)->where('selectedPeople', [$ana->id]));
+    }
+
+    public function test_panel_can_take_a_single_photo_off_sale_and_put_it_back(): void
+    {
+        $gallery = $this->gallery(null, 'published');
+        $keep = $this->photo($gallery, 'fica.jpg');
+        $hide = $this->photo($gallery, 'sai.jpg');
+
+        $this->actingAs($this->organizer(), 'painel');
+        $url = route('admin.photos.photos', $gallery->event);
+
+        $this->put(route('admin.photos.sale', $hide), ['hidden' => true])->assertRedirect();
+        $this->assertTrue($hide->fresh()->hidden);
+        $this->assertSame([$keep->id], $gallery->photosForSale()->pluck('id')->all());
+
+        $this->get($url)->assertInertia(fn ($p) => $p->has('photos.data', 2)->where('forSaleCount', 1)->where('hiddenCount', 1));
+        $this->get($url.'?mostrar=fora')->assertInertia(fn ($p) => $p
+            ->has('photos.data', 1)
+            ->where('photos.data.0.id', $hide->id)
+            ->where('photos.data.0.hidden', true)
+            ->where('photos.data.0.forSale', false));
+        $this->get($url.'?mostrar=avenda')->assertInertia(fn ($p) => $p->has('photos.data', 1)->where('photos.data.0.id', $keep->id));
+
+        // Fora da venda também não entra em pedido, mesmo que esteja num carrinho antigo.
+        $user = User::factory()->create();
+        $this->expectException(ValidationException::class);
+        try {
+            app(PhotoOrderService::class)->createFromSelection($user, $gallery, [$hide->id]);
+        } finally {
+            $this->put(route('admin.photos.sale', $hide), ['hidden' => false])->assertRedirect();
+            $this->assertFalse($hide->fresh()->hidden);
+            $this->assertCount(2, $gallery->photosForSale()->get());
+        }
+    }
+
+    public function test_only_panel_staff_can_toggle_a_photo_sale(): void
+    {
+        $gallery = $this->gallery();
+        $photo = $this->photo($gallery);
+
+        $this->put(route('admin.photos.sale', $photo), ['hidden' => true])->assertRedirect();
+        $this->assertFalse($photo->fresh()->hidden);
     }
 }
