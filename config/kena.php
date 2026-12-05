@@ -131,6 +131,18 @@ return [
     'principal_owner_email' => env('KENA_PRINCIPAL_OWNER_EMAIL'),
 
     /** Canal de atendimento exibido em Ajuda, Termos e Privacidade. */
+    /**
+     * Alertas operacionais por e-mail (estorno que falhou, pagamento em
+     * duplicidade, Drive fora). Destinatários: KENA_ALERTS_EMAIL (vários
+     * separados por vírgula); sem ele, os super admins (PlatformAdmin).
+     */
+    'alerts' => [
+        'email' => env('KENA_ALERTS_EMAIL'),
+        // Falhas do Drive: alerta ao chegar em N falhas dentro da janela, no máximo 1 por hora.
+        'drive_failures' => (int) env('KENA_ALERTS_DRIVE_FAILURES', 5),
+        'drive_window_minutes' => (int) env('KENA_ALERTS_DRIVE_WINDOW_MINUTES', 15),
+    ],
+
     'support' => [
         'email' => env('KENA_SUPPORT_EMAIL'),
         'whatsapp' => env('KENA_SUPPORT_WHATSAPP'), // com DDI e DDD, ex.: 5561999999999

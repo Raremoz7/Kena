@@ -3,6 +3,7 @@
 namespace Tests\Feature\Kena;
 
 use App\Jobs\WarmPurchasedOriginals;
+use App\Mail\OpsAlertMail;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Photo;
@@ -124,6 +125,23 @@ class PhotoOriginalsCacheTest extends TestCase
         $this->assertNull(app(DrivePhotoOriginalStore::class)->open($photo));
         $this->assertFalse(app(DrivePhotoOriginalStore::class)->warm($photo));
         $this->assertSame([], $this->allFiles());
+    }
+
+    public function test_repeated_drive_failures_send_a_single_alert_to_the_admin(): void
+    {
+        Mail::fake();
+        config(['kena.alerts.email' => 'ops@kena.test']);
+        $store = app(DrivePhotoOriginalStore::class);
+
+        foreach (range(1, 4) as $i) {
+            $store->warm($this->drivePhoto('sumiu-'.$i, null));
+        }
+        Mail::assertNotQueued(OpsAlertMail::class);
+
+        foreach (range(5, 7) as $i) {
+            $store->warm($this->drivePhoto('sumiu-'.$i, null));
+        }
+        Mail::assertQueued(OpsAlertMail::class, 1);
     }
 
     public function test_committed_file_is_group_writable_and_readable_by_others(): void

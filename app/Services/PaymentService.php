@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\PaymentException;
+use App\Mail\DuplicatePaymentRefundedMail;
 use App\Mail\OrderCancelledMail;
 use App\Mail\RefundConfirmedMail;
 use App\Models\Order;
@@ -35,6 +36,7 @@ class PaymentService
         private readonly RefundService $refunds,
         private readonly PhotoOrderService $photoOrders,
         private readonly PhotoPricing $photoPricing,
+        private readonly OpsAlerts $alerts,
     ) {}
 
     /**
@@ -490,6 +492,7 @@ class PaymentService
                 'payment_id' => $payment->id,
                 'gateway_payment_id' => $payment->gateway_payment_id,
             ]);
+            $this->alerts->refundFailed($order, $payment, $reason);
 
             return;
         }
@@ -500,6 +503,8 @@ class PaymentService
                 'order_id' => $order->id,
                 'payment_id' => $payment->id,
             ]);
+            $this->alerts->duplicatePaymentRefunded($order, $payment, $reason);
+            $this->notifyBuyerOfDuplicate($order, $payment);
 
             return;
         }
@@ -512,6 +517,19 @@ class PaymentService
         $order->loadMissing('user');
         if (filled($order->user->email)) {
             Mail::to($order->user->email)->queue(new RefundConfirmedMail($order));
+        }
+    }
+
+    /** Avisa o comprador da devolução em duplicidade; falha de e-mail nunca derruba o pagamento. */
+    private function notifyBuyerOfDuplicate(Order $order, Payment $payment): void
+    {
+        try {
+            $order->loadMissing('user');
+            if (filled($order->user->email)) {
+                Mail::to($order->user->email)->queue(new DuplicatePaymentRefundedMail($order, $payment->amount_cents));
+            }
+        } catch (\Throwable $e) {
+            Log::error('Falha ao avisar o comprador do pagamento em duplicidade.', ['order_id' => $order->id, 'erro' => $e->getMessage()]);
         }
     }
 }
