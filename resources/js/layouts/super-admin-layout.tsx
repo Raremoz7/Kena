@@ -4,7 +4,9 @@ import { Icon } from '@/components/atoms/Icon';
 import type { IconName } from '@/components/atoms/Icon';
 import { KenaMark } from '@/components/atoms/KenaMark';
 import { SkipLink } from '@/components/atoms/SkipLink';
+import { PageSkeleton } from '@/components/molecules/PageSkeleton';
 import { isNavActive } from '@/components/organisms/AdminSidebar';
+import { usePageNavigating } from '@/hooks/use-page-navigating';
 import { cn } from '@/lib/utils';
 import { useFlashToasts } from '@/lib/veludo/use-flash-toasts';
 
@@ -24,6 +26,7 @@ export default function SuperAdminLayout({
     children: ReactNode;
 }) {
     useFlashToasts();
+    const navigating = usePageNavigating();
     const { url, props } = usePage();
     const admin = props.auth?.superAdmin;
     const active = (href: string) =>
@@ -93,7 +96,7 @@ export default function SuperAdminLayout({
                 tabIndex={-1}
                 className="min-w-0 flex-1 outline-none"
             >
-                {children}
+                {navigating ? <PageSkeleton variant="admin" /> : children}
             </main>
         </div>
     );

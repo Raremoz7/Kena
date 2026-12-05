@@ -1,8 +1,10 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { SkipLink } from '@/components/atoms/SkipLink';
+import { PageSkeleton } from '@/components/molecules/PageSkeleton';
 import { AdminBottomNav } from '@/components/organisms/AdminBottomNav';
 import { AdminBrand, AdminSidebar } from '@/components/organisms/AdminSidebar';
+import { usePageNavigating } from '@/hooks/use-page-navigating';
 import { useFlashToasts } from '@/lib/veludo/use-flash-toasts';
 
 /**
@@ -70,6 +72,7 @@ function OrganizationAlertBanner() {
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
     useFlashToasts();
+    const navigating = usePageNavigating();
 
     return (
         <div className="flex min-h-dvh bg-bg">
@@ -93,7 +96,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                     tabIndex={-1}
                     className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none md:pb-0"
                 >
-                    {children}
+                    {navigating ? <PageSkeleton variant="admin" /> : children}
                 </main>
             </div>
             <AdminBottomNav />

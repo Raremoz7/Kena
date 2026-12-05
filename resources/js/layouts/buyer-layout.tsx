@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { SkipLink } from '@/components/atoms/SkipLink';
+import { PageSkeleton } from '@/components/molecules/PageSkeleton';
 import { ActiveReservationBanner } from '@/components/organisms/ActiveReservationBanner';
 import { Footer } from '@/components/organisms/Footer';
 import { Header } from '@/components/organisms/Header';
+import { usePageNavigating } from '@/hooks/use-page-navigating';
 import { useFlashToasts } from '@/lib/veludo/use-flash-toasts';
 
 /**
@@ -11,6 +13,7 @@ import { useFlashToasts } from '@/lib/veludo/use-flash-toasts';
  */
 export default function BuyerLayout({ children }: { children: ReactNode }) {
     useFlashToasts();
+    const navigating = usePageNavigating();
 
     return (
         <div className="flex min-h-dvh flex-col bg-bg">
@@ -18,7 +21,7 @@ export default function BuyerLayout({ children }: { children: ReactNode }) {
             <Header />
             <ActiveReservationBanner />
             <main id="conteudo" tabIndex={-1} className="flex-1 outline-none">
-                {children}
+                {navigating ? <PageSkeleton variant="buyer" /> : children}
             </main>
             <Footer />
         </div>
