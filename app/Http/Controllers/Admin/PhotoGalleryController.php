@@ -600,6 +600,18 @@ class PhotoGalleryController extends Controller
                 'suggestions' => (int) $p->getAttribute('suggested_count'),
             ]);
 
+        $neighbors = $this->neighborSuggestions($gallery, collect($photos->items())->pluck('id')->all());
+        $photos->through(fn (array $row): array => [...$row, 'suggested' => $neighbors[$row['id']] ?? []]);
+
+        $groupPeople = DB::table('photo_person')
+            ->join('photos', 'photos.id', '=', 'photo_person.photo_id')
+            ->where('photos.photo_gallery_id', $gallery->id)
+            ->whereNotNull('photos.photo_group_id')
+            ->select('photos.photo_group_id', 'photo_person.photo_person_id')
+            ->distinct()->get()
+            ->groupBy('photo_group_id')
+            ->map(fn ($rows) => $rows->pluck('photo_person_id')->map(fn ($id): int => (int) $id)->values());
+
         $people = $gallery->people()->withCount('photos')->get()
             ->filter(fn (PhotoPerson $p): bool => $p->photos_count > 0)
             ->map(fn (PhotoPerson $p): array => [
@@ -628,6 +640,7 @@ class PhotoGalleryController extends Controller
                 'id' => $g->id,
                 'name' => $g->name,
                 'count' => (int) ($groupCounts[$g->id] ?? 0),
+                'personIds' => $groupPeople->get($g->id, collect())->all(),
             ])->values(),
             'noGroupCount' => (int) ($groupCounts[''] ?? 0),
             'untaggedCount' => $untaggedCount,
@@ -640,6 +653,55 @@ class PhotoGalleryController extends Controller
             'hideUntagged' => $hideUntagged,
             'totalCount' => (int) $groupCounts->sum(),
         ]);
+    }
+
+    /**
+     * Sugere crianças pela vizinhança: as fotos da mesma turma ou coreografia, na
+     * ordem da galeria, costumam ser a mesma cena. Quem aparece na foto de antes e
+     * na de depois, mas não nesta, provavelmente está nela (de costas, por exemplo).
+     * A foto não guarda a hora em que foi tirada, então a sequência faz esse papel.
+     *
+     * @param  array<int, int>  $photoIds
+     * @return array<int, array<int, array{id: int, name: string}>>
+     */
+    private function neighborSuggestions(PhotoGallery $gallery, array $photoIds): array
+    {
+        if ($photoIds === []) {
+            return [];
+        }
+
+        $groupIds = Photo::whereIn('id', $photoIds)->pluck('photo_group_id')->unique()->values();
+        $rows = $gallery->photos()
+            ->orderedByEnvironment()
+            ->where(fn ($q) => $q
+                ->whereIn('photo_group_id', $groupIds->filter()->all())
+                ->when($groupIds->contains(null), fn ($q) => $q->orWhereNull('photo_group_id')))
+            ->with('people:id,name,hidden')
+            ->get(['photos.id', 'photos.photo_group_id'])
+            ->groupBy(fn (Photo $p): string => (string) $p->photo_group_id);
+
+        $wanted = array_flip($photoIds);
+        $out = [];
+
+        foreach ($rows as $list) {
+            $list = $list->values();
+            foreach ($list as $i => $photo) {
+                if (! isset($wanted[$photo->id]) || $i === 0 || $i === $list->count() - 1) {
+                    continue;
+                }
+
+                $own = $photo->people->pluck('id');
+                $next = $list[$i + 1]->people->where('hidden', false);
+                $before = $list[$i - 1]->people->where('hidden', false)->pluck('id');
+                $found = $next->filter(fn (PhotoPerson $p): bool => $before->contains($p->id) && ! $own->contains($p->id));
+
+                if ($found->isNotEmpty()) {
+                    $out[$photo->id] = $found->map(fn (PhotoPerson $p): array => ['id' => $p->id, 'name' => $p->name])->values()->all();
+                }
+            }
+        }
+
+        return $out;
     }
 
     private static function driveUrl(string $id): string
