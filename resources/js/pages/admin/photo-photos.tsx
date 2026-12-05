@@ -157,7 +157,13 @@ export default function PhotoPhotos({
     hiddenCount,
     hideUntagged,
     totalCount,
+    taggablePeople,
+    perPage,
+    perPageOptions,
 }: {
+    taggablePeople: { id: number; name: string }[];
+    perPage: number;
+    perPageOptions: number[];
     shell: GalleryShellData;
     drive: DriveState;
     photos: Paginator<PhotoRow>;
@@ -183,6 +189,9 @@ export default function PhotoPhotos({
     const [pickerOpen, setPickerOpen] = useState(false);
     const [busyPhoto, setBusyPhoto] = useState<number | null>(null);
     const [viewing, setViewing] = useState<number | null>(null);
+    const [selected, setSelected] = useState<number[]>([]);
+    const [tagPerson, setTagPerson] = useState('');
+    const [tagging, setTagging] = useState(false);
     const viewed = viewing !== null ? photos.data[viewing] : undefined;
     const total = photos.data.length;
 
@@ -205,6 +214,29 @@ export default function PhotoPhotos({
 
         return () => window.removeEventListener('keydown', onKey);
     }, [viewing, total]);
+
+    function toggleSelected(id: number) {
+        setSelected((s) =>
+            s.includes(id) ? s.filter((x) => x !== id) : [...s, id],
+        );
+    }
+
+    function tagSelected() {
+        if (tagPerson === '' || selected.length === 0) {
+            return;
+        }
+
+        router.post(
+            `/painel/fotos/pessoas/${tagPerson}/fotos`,
+            { photo_ids: selected },
+            {
+                preserveScroll: true,
+                onStart: () => setTagging(true),
+                onSuccess: () => setSelected([]),
+                onFinish: () => setTagging(false),
+            },
+        );
+    }
 
     function setHidden(photo: PhotoRow, hidden: boolean) {
         router.put(
@@ -241,6 +273,10 @@ export default function PhotoPhotos({
 
         if (next.pessoas.length > 0) {
             params.pessoas = next.pessoas.join(',');
+        }
+
+        if (perPage !== 100) {
+            params.por_pagina = String(perPage);
         }
 
         return params;
@@ -513,6 +549,86 @@ export default function PhotoPhotos({
                                 </Link>
                             </p>
                         )}
+                        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 font-body text-sm text-muted-foreground">
+                            <label className="flex items-center gap-2">
+                                Fotos por página
+                                <select
+                                    value={perPage}
+                                    onChange={(e) =>
+                                        router.get(
+                                            base,
+                                            {
+                                                ...query(current),
+                                                por_pagina: e.target.value,
+                                            },
+                                            { preserveScroll: true },
+                                        )
+                                    }
+                                    className="min-h-9 rounded-btn border border-border-strong bg-bg px-2 text-foreground"
+                                >
+                                    {perPageOptions.map((n) => (
+                                        <option key={n} value={n}>
+                                            {n}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            {photos.data.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setSelected(
+                                            selected.length ===
+                                                photos.data.length
+                                                ? []
+                                                : photos.data.map((p) => p.id),
+                                        )
+                                    }
+                                    className="font-semibold text-accent-text underline-offset-4 hover:underline"
+                                >
+                                    {selected.length === photos.data.length
+                                        ? 'Limpar seleção'
+                                        : 'Selecionar todas desta página'}
+                                </button>
+                            )}
+                        </div>
+                        {selected.length > 0 && (
+                            <div className="sticky top-2 z-20 mb-3 flex flex-col gap-2 rounded-card border border-accent bg-surface px-4 py-3 shadow-lg sm:flex-row sm:items-center">
+                                <p className="font-body text-sm font-semibold text-foreground">
+                                    {selected.length}{' '}
+                                    {selected.length === 1
+                                        ? 'foto selecionada'
+                                        : 'fotos selecionadas'}
+                                </p>
+                                <select
+                                    value={tagPerson}
+                                    onChange={(e) => setTagPerson(e.target.value)}
+                                    aria-label="Criança a marcar"
+                                    className="min-h-10 flex-1 rounded-btn border border-border-strong bg-bg px-2 font-body text-sm text-foreground"
+                                >
+                                    <option value="">Escolha a criança…</option>
+                                    {taggablePeople.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                            {p.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                <Button
+                                    type="button"
+                                    onClick={tagSelected}
+                                    disabled={tagging || tagPerson === ''}
+                                >
+                                    Marcar nas selecionadas
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => setSelected([])}
+                                >
+                                    Cancelar
+                                </Button>
+                            </div>
+                        )}
                         {photos.data.length === 0 ? (
                             <p className="py-10 text-center font-body text-sm text-muted-foreground">
                                 Nenhuma foto com esses filtros.
@@ -525,6 +641,17 @@ export default function PhotoPhotos({
                                         className="overflow-hidden rounded-card border border-border bg-surface"
                                     >
                                         <div className="relative aspect-[4/3] bg-surface-2">
+                                            <input
+                                                type="checkbox"
+                                                checked={selected.includes(
+                                                    photo.id,
+                                                )}
+                                                onChange={() =>
+                                                    toggleSelected(photo.id)
+                                                }
+                                                aria-label={`Selecionar ${photo.filename}`}
+                                                className="absolute top-1.5 right-1.5 z-10 size-5 cursor-pointer accent-[var(--color-accent)]"
+                                            />
                                             {(!photo.forSale ||
                                                 photo.suggestions > 0) && (
                                                 <div className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">
@@ -587,6 +714,37 @@ export default function PhotoPhotos({
                                                     ? 'Ninguém marcado'
                                                     : photo.people.join(', ')}
                                             </p>
+                                            <select
+                                                value=""
+                                                aria-label="Marcar criança nesta foto"
+                                                onChange={(e) =>
+                                                    e.target.value &&
+                                                    router.post(
+                                                        `/painel/fotos/pessoas/${e.target.value}/fotos`,
+                                                        {
+                                                            photo_ids: [
+                                                                photo.id,
+                                                            ],
+                                                        },
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    )
+                                                }
+                                                className="w-full rounded-btn border border-border-strong bg-bg px-1.5 py-1 font-body text-xs text-foreground"
+                                            >
+                                                <option value="">
+                                                    Marcar criança…
+                                                </option>
+                                                {taggablePeople.map((p) => (
+                                                    <option
+                                                        key={p.id}
+                                                        value={p.id}
+                                                    >
+                                                        {p.name}
+                                                    </option>
+                                                ))}
+                                            </select>
                                             {photo.hidden || photo.forSale ? (
                                                 <button
                                                     type="button"

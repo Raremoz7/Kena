@@ -37,7 +37,8 @@ use Inertia\Response;
  */
 class PhotoGalleryController extends Controller
 {
-    private const PHOTOS_PER_PAGE = 48;
+    /** Quantas fotos a tela de fotos mostra por página (a primeira é o padrão). */
+    private const PER_PAGE_OPTIONS = [100, 48, 200, 400];
 
     /** Código escolhido à mão: curto demais vira chute fácil, mesmo com a trava. */
     private const MIN_CODE_LENGTH = 8;
@@ -532,7 +533,10 @@ class PhotoGalleryController extends Controller
             default => null,
         };
 
-        $photos = $query->paginate(self::PHOTOS_PER_PAGE)->withQueryString()
+        $perPage = (int) $request->query('por_pagina', self::PER_PAGE_OPTIONS[0]);
+        $perPage = in_array($perPage, self::PER_PAGE_OPTIONS, true) ? $perPage : self::PER_PAGE_OPTIONS[0];
+
+        $photos = $query->paginate($perPage)->withQueryString()
             ->through(fn (Photo $p): array => [
                 'id' => $p->id,
                 'filename' => $p->filename,
@@ -564,6 +568,11 @@ class PhotoGalleryController extends Controller
             'mostrar' => $mostrar,
             'selectedPeople' => $selected,
             'people' => $people,
+            // Todas as crianças da galeria, mesmo sem foto marcada: servem para marcar em lote.
+            'taggablePeople' => $gallery->people()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (PhotoPerson $p): array => ['id' => $p->id, 'name' => $p->name])->values(),
+            'perPage' => $perPage,
+            'perPageOptions' => collect(self::PER_PAGE_OPTIONS)->sort()->values(),
             'groups' => $groups->map(fn ($g): array => [
                 'id' => $g->id,
                 'name' => $g->name,
