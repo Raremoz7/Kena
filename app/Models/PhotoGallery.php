@@ -134,7 +134,7 @@ class PhotoGallery extends Model
      */
     public function photosForSale(): HasMany
     {
-        $query = $this->photos()->where('hidden', false);
+        $query = $this->photos()->orderedByEnvironment()->where('hidden', false);
         if ($this->hide_untagged) {
             $query->whereHas('people', fn ($p) => $p->where('hidden', false));
         }
