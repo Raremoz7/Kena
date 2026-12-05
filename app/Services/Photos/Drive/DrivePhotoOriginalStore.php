@@ -3,6 +3,7 @@
 namespace App\Services\Photos\Drive;
 
 use App\Models\Photo;
+use App\Services\OpsAlerts;
 use App\Services\Photos\PhotoOriginal;
 use App\Services\Photos\PhotoOriginalStore;
 use Illuminate\Support\Facades\Log;
@@ -87,7 +88,7 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
             $this->drive->download($this->fileId($photo), $destination);
         } catch (DriveException $e) {
             @unlink($destination);
-            Log::error('Falha ao baixar o original do Drive.', ['photo' => $photo->id, 'erro' => $e->getMessage()]);
+            $this->reportDriveFailure($photo->id, $e->getMessage());
             $driveFailed = true;
 
             return false;
@@ -107,7 +108,7 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
             $this->drive->download($this->fileId($photo), $path);
         } catch (DriveException $e) {
             @unlink($path);
-            Log::error('Falha ao baixar o original do Drive.', ['photo' => $photo->id, 'erro' => $e->getMessage()]);
+            $this->reportDriveFailure($photo->id, $e->getMessage());
 
             return null;
         }
@@ -158,7 +159,7 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
             $error = array_key_exists($fileId, $errors) ? $errors[$fileId] : 'sem resposta';
             if ($error !== null) {
                 @unlink($partial);
-                Log::error('Falha ao baixar o original do Drive.', ['photo' => $photoId, 'erro' => $error]);
+                $this->reportDriveFailure($photoId, $error);
                 $result[$photoId] = false;
 
                 continue;
@@ -175,6 +176,13 @@ class DrivePhotoOriginalStore implements PhotoOriginalStore
         $path = $this->finalPath($photo);
 
         return is_file($path) && is_readable($path) && filesize($path) > 0 ? $path : null;
+    }
+
+    /** Loga a falha do Drive e a conta para o alerta de falhas em sequência. */
+    private function reportDriveFailure(int $photoId, string $error): void
+    {
+        Log::error('Falha ao baixar o original do Drive.', ['photo' => $photoId, 'erro' => $error]);
+        app(OpsAlerts::class)->driveFailure($photoId, $error);
     }
 
     /** Move o parcial para o lugar final de uma vez (rename atômico), só se tiver conteúdo. */
