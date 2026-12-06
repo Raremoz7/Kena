@@ -8,7 +8,6 @@ use App\Models\EventSession;
 use App\Models\MercadoPagoAccount;
 use App\Models\Order;
 use App\Models\Organization;
-use App\Models\Refund;
 use App\Models\SessionSeat;
 use App\Models\Venue;
 use App\Services\OverviewInsightsService;
@@ -37,13 +36,9 @@ class AdminController extends Controller
         $sold = SessionSeat::where('status', SessionSeat::STATUS_SOLD)->count();
         $available = SessionSeat::where('status', SessionSeat::STATUS_AVAILABLE)->count();
         // Receita = o que foi pago de fato (total dos pedidos pagos, já com cupons
-        // e cortesias descontados). Somar o preço dos assentos vendidos contava
-        // cortesia como se tivesse sido paga. Ingresso devolvido avulso deixa o
-        // pedido pago, então o que já voltou pro comprador sai da conta.
-        $revenueCents = (int) Order::where('status', Order::STATUS_PAID)->sum('total_cents')
-            - (int) Refund::where('status', Refund::STATUS_DONE)
-                ->whereHas('order', fn ($q) => $q->where('status', Order::STATUS_PAID))
-                ->sum('amount_cents');
+        // e cortesias descontados), menos estornos avulsos. Aqui só ingressos:
+        // as fotos têm a aba delas e a aba "Geral" soma as duas.
+        $revenueCents = $insights->revenueCents(Order::KIND_TICKETS);
 
         return Inertia::render('admin/overview', [
             'kpis' => [
@@ -56,10 +51,12 @@ class AdminController extends Controller
                 'revenue' => $revenueCents / 100,
                 // Parte da plataforma (interna): já está dentro da receita e sai
                 // do repasse do organizador. Antes de estornos.
-                'platformFee' => (int) Order::where('status', Order::STATUS_PAID)->sum('fee_cents') / 100,
+                'platformFee' => (int) Order::ticketOrders()->where('status', Order::STATUS_PAID)->sum('fee_cents') / 100,
             ],
             'onboarding' => $this->onboarding(),
             'insights' => $insights->build(),
+            'photoInsights' => $insights->photos(),
+            'generalInsights' => $insights->general(),
             // O overview é um resumo: mostra só os primeiros e linka "Ver todos".
             'events' => $this->rowsFor(
                 Event::query()->with(['venue', 'sessions'])->orderBy('title')->limit(self::OVERVIEW_EVENTS)->get()

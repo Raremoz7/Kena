@@ -6,38 +6,256 @@ use App\Models\Coupon;
 use App\Models\CouponRedemption;
 use App\Models\EventSession;
 use App\Models\Order;
+use App\Models\OrderPhoto;
 use App\Models\Payment;
+use App\Models\PhotoGallery;
+use App\Models\Refund;
 use App\Models\Reservation;
 use App\Models\Ticket;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Números extras da visão geral do painel: cupons, cortesias e picos de
- * compra / escolha de lugar. Só leitura — nada aqui grava no banco.
+ * Números da visão geral do painel, em três abas: geral (ingressos + fotos),
+ * ingressos (cupons, cortesias, picos de compra / escolha de lugar) e fotos.
+ * Só leitura — nada aqui grava no banco.
  */
 class OverviewInsightsService
 {
     /** Quantos dias o gráfico por data mostra (os mais recentes com movimento). */
     private const DAYS = 14;
 
-    /** @return array<string, mixed> */
+    /** Quantas galerias o ranking de fotos mostra. */
+    private const TOP_GALLERIES = 10;
+
+    /**
+     * Aba "Ingressos": tudo restrito aos pedidos de ingresso.
+     *
+     * @return array<string, mixed>
+     */
     public function build(): array
     {
         return [
             'coupons' => $this->coupons(),
             'courtesies' => $this->courtesies(),
             'activity' => $this->activity(),
-            'payments' => $this->payments(),
+            'payments' => $this->payments(Order::KIND_TICKETS),
             'funnel' => $this->funnel(),
-            'failures' => $this->failures(),
+            'failures' => $this->failures(Order::KIND_TICKETS),
             'averages' => $this->averages(),
-            'revenueByDay' => $this->revenueByDay(),
+            'revenueByDay' => $this->revenueByDay(Order::KIND_TICKETS),
             'checkIn' => $this->checkIn(),
+        ];
+    }
+
+    /**
+     * Aba "Fotos": o mesmo olhar dos ingressos, só para os pedidos de fotos.
+     *
+     * @return array<string, mixed>
+     */
+    public function photos(): array
+    {
+        $paid = $this->orders(Order::KIND_PHOTOS)->where('status', Order::STATUS_PAID);
+        $paidCount = (clone $paid)->count();
+        $photosSold = OrderPhoto::whereIn('order_id', (clone $paid)->select('id'))->count();
+        $withValue = (clone $paid)->where('total_cents', '>', 0);
+        $valueCount = (clone $withValue)->count();
+
+        return [
+            'kpis' => [
+                'revenue' => $this->revenueCents(Order::KIND_PHOTOS) / 100,
+                'platformFee' => (int) (clone $paid)->sum('fee_cents') / 100,
+                'orders' => $paidCount,
+                'photosSold' => $photosSold,
+                'buyers' => (clone $paid)->distinct()->count('user_id'),
+                'packageDiscount' => (int) (clone $paid)->sum('discount_cents') / 100,
+                'galleries' => PhotoGallery::query()->where('status', 'published')->count(),
+            ],
+            'averages' => [
+                'ticket' => $valueCount > 0 ? round((int) $withValue->sum('total_cents') / $valueCount / 100, 2) : 0.0,
+                'photosPerOrder' => $paidCount > 0 ? round($photosSold / $paidCount, 1) : 0.0,
+            ],
+            'funnel' => [
+                // Quem destravou alguma galeria (código de acesso) deste organizador.
+                'unlocked' => DB::table('photo_gallery_user')
+                    ->whereIn('photo_gallery_id', PhotoGallery::query()->select('id'))
+                    ->distinct()
+                    ->count('user_id'),
+                'ordered' => $this->orders(Order::KIND_PHOTOS)->distinct()->count('user_id'),
+                'paid' => (clone $paid)->distinct()->count('user_id'),
+            ],
+            'payments' => $this->payments(Order::KIND_PHOTOS),
+            'failures' => $this->failures(Order::KIND_PHOTOS),
+            'revenueByDay' => $this->revenueByDay(Order::KIND_PHOTOS),
+            'activity' => $this->purchasesActivity(Order::KIND_PHOTOS),
+            'galleries' => $this->topGalleries(),
+        ];
+    }
+
+    /**
+     * Aba "Geral": ingressos e fotos somados, com a divisão entre os dois.
+     *
+     * @return array<string, mixed>
+     */
+    public function general(): array
+    {
+        $paid = Order::query()->where('status', Order::STATUS_PAID);
+        $tickets = $this->revenueCents(Order::KIND_TICKETS);
+        $photos = $this->revenueCents(Order::KIND_PHOTOS);
+
+        $ticketDays = collect($this->revenueByDay(Order::KIND_TICKETS))->pluck('amount', 'date');
+        $photoDays = collect($this->revenueByDay(Order::KIND_PHOTOS))->pluck('amount', 'date');
+        $runningCents = 0;
+        $revenueByDay = $ticketDays->keys()->merge($photoDays->keys())->unique()->sort()->values()
+            ->map(function (string $date) use ($ticketDays, $photoDays, &$runningCents): array {
+                // Volta para centavos para não somar float.
+                $t = (int) round((float) ($ticketDays[$date] ?? 0) * 100);
+                $p = (int) round((float) ($photoDays[$date] ?? 0) * 100);
+                $runningCents += $t + $p;
+
+                return ['date' => $date, 'amount' => ($t + $p) / 100, 'tickets' => $t / 100, 'photos' => $p / 100, 'cumulative' => $runningCents / 100];
+            })
+            ->all();
+
+        $t = $this->purchasesActivity(Order::KIND_TICKETS);
+        $p = $this->purchasesActivity(Order::KIND_PHOTOS);
+        $byHour = collect(range(0, 23))->map(fn (int $h): array => [
+            'hour' => $h,
+            'tickets' => $t['byHour'][$h]['purchases'],
+            'photos' => $p['byHour'][$h]['purchases'],
+        ])->all();
+        $tDay = collect($t['byDay'])->pluck('purchases', 'date');
+        $pDay = collect($p['byDay'])->pluck('purchases', 'date');
+        $byDay = $tDay->keys()->merge($pDay->keys())->unique()->sort()->values()
+            ->take(-self::DAYS)
+            ->map(fn (string $date): array => [
+                'date' => $date,
+                'tickets' => (int) ($tDay[$date] ?? 0),
+                'photos' => (int) ($pDay[$date] ?? 0),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'kpis' => [
+                'revenue' => ($tickets + $photos) / 100,
+                'ticketsRevenue' => $tickets / 100,
+                'photosRevenue' => $photos / 100,
+                'platformFee' => (int) (clone $paid)->sum('fee_cents') / 100,
+                'orders' => (clone $paid)->count(),
+                'ticketOrders' => (clone $paid)->where('kind', Order::KIND_TICKETS)->count(),
+                'photoOrders' => (clone $paid)->where('kind', Order::KIND_PHOTOS)->count(),
+                'buyers' => (clone $paid)->distinct()->count('user_id'),
+            ],
+            'payments' => $this->payments(null),
+            'revenueByDay' => $revenueByDay,
+            'activity' => ['byHour' => $byHour, 'byDay' => $byDay],
             'signups' => $this->signups(),
         ];
+    }
+
+    /**
+     * Receita de fato (pedidos pagos menos o que já voltou ao comprador em
+     * estornos avulsos), em centavos. `null` = ingressos e fotos.
+     */
+    public function revenueCents(?string $kind): int
+    {
+        return (int) $this->orders($kind)->where('status', Order::STATUS_PAID)->sum('total_cents')
+            - (int) Refund::where('status', Refund::STATUS_DONE)
+                ->whereHas('order', fn ($q) => $q->where('status', Order::STATUS_PAID)
+                    ->when($kind !== null, fn ($q) => $q->where('kind', $kind)))
+                ->sum('amount_cents');
+    }
+
+    /**
+     * Pedidos de um tipo (`null` = todos).
+     *
+     * @return Builder<Order>
+     */
+    private function orders(?string $kind): Builder
+    {
+        return Order::query()->when($kind !== null, fn ($q) => $q->where('kind', $kind));
+    }
+
+    /**
+     * Galerias que mais venderam: receita, fotos vendidas e pedidos pagos.
+     *
+     * @return array<int, array{id: int, title: string, orders: int, photos: int, amount: float}>
+     */
+    private function topGalleries(): array
+    {
+        $orders = Order::photoOrders()
+            ->where('status', Order::STATUS_PAID)
+            ->whereNotNull('photo_gallery_id')
+            ->withCount('photoItems')
+            ->get(['id', 'photo_gallery_id', 'total_cents']);
+
+        if ($orders->isEmpty()) {
+            return [];
+        }
+
+        $titles = PhotoGallery::query()
+            ->whereIn('id', $orders->pluck('photo_gallery_id')->unique())
+            ->with('event:id,title')
+            ->get(['id', 'event_id'])
+            ->mapWithKeys(fn (PhotoGallery $g): array => [$g->id => (string) ($g->event->title ?? 'Galeria')]);
+
+        return $orders->groupBy('photo_gallery_id')
+            ->map(fn (Collection $g, int|string $id): array => [
+                'id' => (int) $id,
+                'title' => (string) ($titles[$id] ?? 'Galeria removida'),
+                'orders' => $g->count(),
+                'photos' => (int) $g->sum('photo_items_count'),
+                'amount' => (int) $g->sum('total_cents') / 100,
+            ])
+            ->sortByDesc('amount')
+            ->take(self::TOP_GALLERIES)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Compras pagas (pelo horário do pagamento) por hora do dia e por data.
+     *
+     * @return array{byHour: array<int, array{hour: int, purchases: int}>, byDay: array<int, array{date: string, purchases: int}>}
+     */
+    private function purchasesActivity(?string $kind): array
+    {
+        $purchases = $this->localTimes(
+            $this->orders($kind)
+                ->where('status', Order::STATUS_PAID)
+                ->get(['paid_at', 'created_at'])
+                ->map(fn (Order $o): ?CarbonInterface => $o->paid_at ?? $o->created_at)
+                ->filter()
+        );
+
+        $hours = $purchases->countBy(fn (Carbon $d): int => $d->hour);
+        $days = $purchases->countBy(fn (Carbon $d): string => $d->toDateString())->sortKeys()->take(-self::DAYS);
+
+        return [
+            'byHour' => collect(range(0, 23))->map(fn (int $h): array => [
+                'hour' => $h,
+                'purchases' => (int) ($hours[$h] ?? 0),
+            ])->all(),
+            'byDay' => $days->map(fn (int $n, string $date): array => ['date' => $date, 'purchases' => $n])->values()->all(),
+        ];
+    }
+
+    /**
+     * Datas no fuso do app (os gráficos são por hora local).
+     *
+     * @param  Collection<int, CarbonInterface>  $dates
+     * @return Collection<int, Carbon>
+     */
+    private function localTimes(Collection $dates): Collection
+    {
+        $tz = (string) config('app.timezone');
+
+        return $dates->map(fn (CarbonInterface $d): Carbon => Carbon::instance($d)->setTimezone($tz))->values();
     }
 
     /**
@@ -45,7 +263,7 @@ class OverviewInsightsService
      *
      * @return array<int, array{method: string, label: string, orders: int, amount: float}>
      */
-    private function payments(): array
+    private function payments(?string $kind): array
     {
         $labels = [
             Payment::METHOD_PIX => 'Pix',
@@ -55,7 +273,8 @@ class OverviewInsightsService
 
         return Payment::query()
             ->where('status', Payment::STATUS_APPROVED)
-            ->whereHas('order', fn ($q) => $q->where('status', Order::STATUS_PAID))
+            ->whereHas('order', fn ($q) => $q->where('status', Order::STATUS_PAID)
+                ->when($kind !== null, fn ($q) => $q->where('kind', $kind)))
             ->selectRaw('method, count(distinct order_id) as orders, sum(amount_cents) as cents')
             ->groupBy('method')
             ->get()
@@ -79,8 +298,8 @@ class OverviewInsightsService
     {
         return [
             'selected' => Reservation::query()->distinct()->count('user_id'),
-            'ordered' => Order::query()->distinct()->count('user_id'),
-            'paid' => Order::where('status', Order::STATUS_PAID)->distinct()->count('user_id'),
+            'ordered' => Order::ticketOrders()->distinct()->count('user_id'),
+            'paid' => Order::ticketOrders()->where('status', Order::STATUS_PAID)->distinct()->count('user_id'),
         ];
     }
 
@@ -90,9 +309,10 @@ class OverviewInsightsService
      *
      * @return array{cardRejected: int, cardRejectedAmount: float, pixExpired: int, pixExpiredAmount: float, people: int, recovered: int}
      */
-    private function failures(): array
+    private function failures(?string $kind): array
     {
         $failed = Payment::query()
+            ->when($kind !== null, fn ($q) => $q->whereHas('order', fn ($q) => $q->where('kind', $kind)))
             ->where(fn ($q) => $q
                 ->where(fn ($q) => $q->where('method', Payment::METHOD_CARD)->where('status', Payment::STATUS_REJECTED))
                 ->orWhere(fn ($q) => $q->where('method', Payment::METHOD_PIX)->where('status', Payment::STATUS_CANCELLED)))
@@ -102,7 +322,7 @@ class OverviewInsightsService
         $card = $failed->where('method', Payment::METHOD_CARD);
         $pix = $failed->where('method', Payment::METHOD_PIX);
         $people = $failed->map(fn (Payment $p): int => $p->order->user_id)->unique();
-        $recovered = $people->isEmpty() ? 0 : Order::query()
+        $recovered = $people->isEmpty() ? 0 : $this->orders($kind)
             ->where('status', Order::STATUS_PAID)
             ->whereIn('user_id', $people)
             ->distinct()
@@ -143,9 +363,9 @@ class OverviewInsightsService
      *
      * @return array<int, array{date: string, amount: float, cumulative: float}>
      */
-    private function revenueByDay(): array
+    private function revenueByDay(?string $kind): array
     {
-        $byDay = Order::query()
+        $byDay = $this->orders($kind)
             ->where('status', Order::STATUS_PAID)
             ->get(['paid_at', 'created_at', 'total_cents'])
             ->groupBy(fn (Order $o): string => ($o->paid_at ?? $o->created_at ?? now())->toDateString())
@@ -218,9 +438,9 @@ class OverviewInsightsService
      */
     private function coupons(): array
     {
-        $paidOrders = Order::where('status', Order::STATUS_PAID)->count();
+        $paidOrders = Order::ticketOrders()->where('status', Order::STATUS_PAID)->count();
 
-        $orders = Order::query()
+        $orders = Order::ticketOrders()
             ->where('status', Order::STATUS_PAID)
             ->whereNotNull('coupon_id')
             ->with('coupon:id,type,value')
@@ -299,14 +519,14 @@ class OverviewInsightsService
     }
 
     /**
-     * Compras pagas (pelo horário do pagamento) e escolhas de lugar (cada
+     * Compras pagas de ingresso (pelo horário do pagamento) e escolhas de lugar (cada
      * reserva criada = alguém escolheu assentos) por hora do dia e por data.
      *
      * @return array{byHour: array<int, array{hour: int, purchases: int, selections: int}>, byDay: array<int, array{date: string, purchases: int, selections: int}>}
      */
     private function activity(): array
     {
-        $purchases = Order::query()
+        $purchases = Order::ticketOrders()
             ->where('status', Order::STATUS_PAID)
             ->get(['paid_at', 'created_at'])
             ->map(fn (Order $o): ?CarbonInterface => $o->paid_at ?? $o->created_at)
@@ -317,10 +537,8 @@ class OverviewInsightsService
             ->map(fn (Reservation $r): ?CarbonInterface => $r->created_at)
             ->filter();
 
-        $tz = (string) config('app.timezone');
-        $local = fn (Collection $dates): Collection => $dates->map(fn (CarbonInterface $d): Carbon => Carbon::instance($d)->setTimezone($tz));
-        $purchases = $local($purchases);
-        $selections = $local($selections);
+        $purchases = $this->localTimes($purchases);
+        $selections = $this->localTimes($selections);
 
         $countBy = fn (Collection $dates, callable $key): Collection => $dates->countBy($key);
         $pHour = $countBy($purchases, fn (Carbon $d): int => $d->hour);

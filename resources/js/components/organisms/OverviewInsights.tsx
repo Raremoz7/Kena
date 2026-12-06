@@ -45,7 +45,6 @@ export interface OverviewInsightsData {
         checkedIn: number;
         total: number;
     } | null;
-    signups: { date: string; count: number }[];
 }
 
 const STORAGE_KEY = 'kena.overview.expanded';
@@ -85,7 +84,35 @@ function useExpanded(id: string): [boolean, () => void] {
     return [expanded, toggle];
 }
 
-function Card({
+/** Número grande do topo da visão geral (KPI). */
+export function Metric({
+    label,
+    value,
+    hint,
+    children,
+}: {
+    label: string;
+    value: ReactNode;
+    hint?: string;
+    children?: ReactNode;
+}) {
+    return (
+        <div className="h-full rounded-card border border-border bg-surface p-4 sm:p-5">
+            <p className="kicker text-faint">{label}</p>
+            <p className="tabular mt-2 font-display text-display-sm text-foreground sm:text-display-md">
+                {value}
+            </p>
+            {children}
+            {hint && (
+                <p className="mt-1 font-body text-xs text-muted-foreground">
+                    {hint}
+                </p>
+            )}
+        </div>
+    );
+}
+
+export function Card({
     title,
     description,
     children,
@@ -112,7 +139,7 @@ function Card({
 }
 
 /** Card de gráfico: compacto por padrão, com botão para expandir ao tamanho cheio. */
-function ExpandableCard({
+export function ExpandableCard({
     id,
     title,
     description,
@@ -154,7 +181,7 @@ function ExpandableCard({
     );
 }
 
-function Empty({ children }: { children: ReactNode }) {
+export function Empty({ children }: { children: ReactNode }) {
     return (
         <p className="py-4 text-center font-body text-sm text-muted-foreground">
             {children}
@@ -162,7 +189,7 @@ function Empty({ children }: { children: ReactNode }) {
     );
 }
 
-function Stat({
+export function Stat({
     label,
     value,
     tone,
@@ -181,7 +208,7 @@ function Stat({
     );
 }
 
-function Meter({ value, label }: { value: number; label: string }) {
+export function Meter({ value, label }: { value: number; label: string }) {
     const pct = Math.min(100, Math.max(0, value));
 
     return (
@@ -202,7 +229,7 @@ function Meter({ value, label }: { value: number; label: string }) {
 }
 
 /** Barras horizontais com rótulo e valor (pagamentos, funil). */
-function HBars({
+export function HBars({
     rows,
 }: {
     rows: { key: string; label: string; value: number; display: ReactNode }[];
@@ -231,19 +258,34 @@ function HBars({
     );
 }
 
-const SERIES = {
-    purchases: { label: 'Compras pagas', bar: 'bg-accent' },
-    selections: { label: 'Escolhas de lugar', bar: 'bg-info' },
-} as const;
+export interface Series<K extends string> {
+    key: K;
+    label: string;
+    /** Rótulo no tooltip, no plural com "(s)": "compra(s)". */
+    unit: string;
+    bar: string;
+}
 
-function Legend() {
+const SELECTION_SERIES: Series<'purchases' | 'selections'>[] = [
+    {
+        key: 'purchases',
+        label: 'Compras pagas',
+        unit: 'compra(s)',
+        bar: 'bg-accent',
+    },
+    {
+        key: 'selections',
+        label: 'Escolhas de lugar',
+        unit: 'escolha(s)',
+        bar: 'bg-info',
+    },
+];
+
+function Legend<K extends string>({ series }: { series: Series<K>[] }) {
     return (
         <div className="mb-3 flex flex-wrap gap-4 font-body text-xs text-muted-foreground">
-            {Object.values(SERIES).map((s) => (
-                <span
-                    key={s.label}
-                    className="inline-flex items-center gap-1.5"
-                >
+            {series.map((s) => (
+                <span key={s.key} className="inline-flex items-center gap-1.5">
                     <span className={`size-2.5 rounded-sm ${s.bar}`} />
                     {s.label}
                 </span>
@@ -252,33 +294,33 @@ function Legend() {
     );
 }
 
-/** Colunas agrupadas (compras x escolhas de lugar) — sem biblioteca de gráfico. */
-function PairedColumns({
+/** Colunas agrupadas (uma por série) — sem biblioteca de gráfico. */
+export function GroupedColumns<K extends string>({
     rows,
+    series,
     expanded,
+    ariaLabel,
 }: {
-    rows: {
-        key: string;
-        label: string;
-        purchases: number;
-        selections: number;
-    }[];
+    rows: ({ key: string; label: string } & Record<K, number>)[];
+    series: Series<K>[];
     expanded: boolean;
+    ariaLabel: string;
 }) {
     const max = Math.max(
         1,
-        ...rows.flatMap((r) => [r.purchases, r.selections]),
+        ...rows.flatMap((r) => series.map((s) => r[s.key])),
     );
     const pct = (v: number) => `${(v / max) * 100}%`;
+    const width = series.length > 1 ? 'w-1/2 max-w-3' : 'w-full max-w-4';
 
     return (
         <>
-            {expanded && <Legend />}
+            {expanded && <Legend series={series} />}
             <div className="overflow-x-auto">
                 <div
                     className={`flex items-end gap-1 ${expanded ? 'h-40 min-w-[560px]' : 'h-16'}`}
                     role="img"
-                    aria-label="Gráfico de colunas de compras pagas e escolhas de lugar"
+                    aria-label={ariaLabel}
                 >
                     {rows.map((r) => (
                         <div
@@ -286,20 +328,20 @@ function PairedColumns({
                             className="group relative flex h-full flex-1 flex-col justify-end"
                         >
                             <div className="flex h-full items-end justify-center gap-px">
-                                <div
-                                    className={`w-1/2 max-w-3 rounded-t-sm ${SERIES.purchases.bar}`}
-                                    style={{ height: pct(r.purchases) }}
-                                />
-                                <div
-                                    className={`w-1/2 max-w-3 rounded-t-sm ${SERIES.selections.bar}`}
-                                    style={{ height: pct(r.selections) }}
-                                />
+                                {series.map((s) => (
+                                    <div
+                                        key={s.key}
+                                        className={`${width} rounded-t-sm ${s.bar}`}
+                                        style={{ height: pct(r[s.key]) }}
+                                    />
+                                ))}
                             </div>
                             <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 rounded-md border border-border bg-popover px-2 py-1 font-body text-[11px] whitespace-nowrap text-popover-foreground shadow group-hover:block">
                                 <strong>{r.label}</strong>
                                 <br />
-                                {r.purchases} compra(s) · {r.selections}{' '}
-                                escolha(s)
+                                {series
+                                    .map((s) => `${r[s.key]} ${s.unit}`)
+                                    .join(' · ')}
                             </div>
                         </div>
                     ))}
@@ -322,7 +364,7 @@ function PairedColumns({
 }
 
 /** Colunas simples com valor em cima e rótulo embaixo. */
-function Columns({
+export function Columns({
     rows,
     expanded,
 }: {
@@ -380,12 +422,17 @@ function Columns({
 }
 
 /** Linha da receita acumulada em SVG. */
-function CumulativeLine({
+export function CumulativeLine<
+    R extends { date: string; amount: number; cumulative: number },
+>({
     rows,
     expanded,
+    detail,
 }: {
-    rows: OverviewInsightsData['revenueByDay'];
+    rows: R[];
     expanded: boolean;
+    /** Texto extra por dia na lista expandida (ex.: divisão ingressos x fotos). */
+    detail?: (row: R) => ReactNode;
 }) {
     const W = 600;
     const H = expanded ? 160 : 70;
@@ -428,8 +475,13 @@ function CumulativeLine({
                             <span className="text-muted-foreground">
                                 {formatDay(r.date)}
                             </span>
-                            <span className="tabular text-foreground">
+                            <span className="tabular text-right text-foreground">
                                 +<Price value={r.amount} />
+                                {detail && (
+                                    <span className="block text-[10px] text-faint">
+                                        {detail(r)}
+                                    </span>
+                                )}
                             </span>
                         </li>
                     ))}
@@ -439,13 +491,13 @@ function CumulativeLine({
     );
 }
 
-const formatDay = (iso: string) => {
+export const formatDay = (iso: string) => {
     const [, m, d] = iso.split('-');
 
     return `${d}/${m}`;
 };
 
-const pctOf = (part: number, whole: number) =>
+export const pctOf = (part: number, whole: number) =>
     whole > 0 ? Math.round((part / whole) * 100) : 0;
 
 /** No dia do evento, atualiza o check-in sozinho a cada 30s (só com a aba visível). */
@@ -476,7 +528,6 @@ export function OverviewInsights({ data }: { data: OverviewInsightsData }) {
         averages,
         revenueByDay,
         checkIn,
-        signups,
     } = data;
     useLiveCheckIn(Boolean(checkIn?.live));
 
@@ -735,8 +786,10 @@ export function OverviewInsights({ data }: { data: OverviewInsightsData }) {
             >
                 {(expanded) =>
                     hasActivity ? (
-                        <PairedColumns
+                        <GroupedColumns
                             expanded={expanded}
+                            series={SELECTION_SERIES}
+                            ariaLabel="Gráfico de colunas de compras pagas e escolhas de lugar"
                             rows={activity.byHour.map((h) => ({
                                 key: String(h.hour),
                                 label: `${String(h.hour).padStart(2, '0')}h`,
@@ -754,12 +807,14 @@ export function OverviewInsights({ data }: { data: OverviewInsightsData }) {
                 id="days"
                 title="Movimento por data"
                 description="Compras pagas x escolhas de lugar, últimos dias com movimento."
-                className="md:col-span-2"
+                className="md:col-span-2 xl:col-span-3"
             >
                 {(expanded) =>
                     activity.byDay.length > 0 ? (
-                        <PairedColumns
+                        <GroupedColumns
                             expanded={expanded}
+                            series={SELECTION_SERIES}
+                            ariaLabel="Gráfico de colunas de compras pagas e escolhas de lugar"
                             rows={activity.byDay.map((d) => ({
                                 key: d.date,
                                 label: formatDay(d.date),
@@ -769,27 +824,6 @@ export function OverviewInsights({ data }: { data: OverviewInsightsData }) {
                         />
                     ) : (
                         <Empty>Sem movimento ainda.</Empty>
-                    )
-                }
-            </ExpandableCard>
-
-            <ExpandableCard
-                id="signups"
-                title="Novos cadastros"
-                description={`${signups.reduce((s, d) => s + d.count, 0)} conta(s) nos últimos dias com cadastro`}
-            >
-                {(expanded) =>
-                    signups.length > 0 ? (
-                        <Columns
-                            expanded={expanded}
-                            rows={signups.map((d) => ({
-                                key: d.date,
-                                label: formatDay(d.date),
-                                value: d.count,
-                            }))}
-                        />
-                    ) : (
-                        <Empty>Nenhum cadastro ainda.</Empty>
                     )
                 }
             </ExpandableCard>
