@@ -248,7 +248,10 @@ class OverviewInsightsService
     /**
      * Datas no fuso do app (os gráficos são por hora local).
      *
-     * @param  Collection<int, CarbonInterface>  $dates
+     * @template TKey of array-key
+     * @template TDate of CarbonInterface
+     *
+     * @param  Collection<TKey, TDate>  $dates
      * @return Collection<int, Carbon>
      */
     private function localTimes(Collection $dates): Collection
