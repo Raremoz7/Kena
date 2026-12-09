@@ -11,11 +11,13 @@ use App\Models\PanelUser;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformAuditLog;
 use App\Models\Refund;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\OrderService;
 use App\Services\SeatReservationService;
 use App\Support\CurrentOrganization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Kena\Concerns\MakesKenaData;
@@ -147,6 +149,60 @@ class SuperAdminTest extends TestCase
 
         $rows = collect($this->page('organizacoes')->assertOk()->json('content.blocks.0.rows'))->keyBy('id');
         $this->assertSame('asaas', $rows[$this->b->id]['payment']);
+    }
+
+    public function test_owner_can_be_edited_and_new_email_needs_confirmation(): void
+    {
+        Mail::fake();
+        $this->actingAs($this->admin, 'admin');
+
+        $this->action('organizacoes', 'owner', $this->b->id, ['name' => 'Novo Nome', 'email' => 'NOVO@teatrob.test'])->assertOk();
+
+        $owner = $this->ownerB->fresh();
+        $this->assertSame('Novo Nome', $owner->name);
+        $this->assertSame('novo@teatrob.test', $owner->email);
+        $this->assertNull($owner->email_verified_at);
+        $this->assertDatabaseHas('platform_audit_logs', ['action' => 'panel_user.update', 'organization_id' => $this->b->id]);
+
+        // Só o nome: e-mail igual não derruba a confirmação.
+        PanelUser::query()->whereKey($this->ownerB->id)->update(['email_verified_at' => now()]);
+        $this->action('organizacoes', 'owner', $this->b->id, ['name' => 'Outro', 'email' => 'novo@teatrob.test'])->assertOk();
+        $this->assertNotNull($this->ownerB->fresh()->email_verified_at);
+
+        // E-mail de outra conta é recusado.
+        PanelUser::factory()->create(['email' => 'ocupado@x.test']);
+        $this->action('organizacoes', 'owner', $this->b->id, ['name' => 'X', 'email' => 'ocupado@x.test'])->assertStatus(422);
+    }
+
+    public function test_verification_can_be_resent_only_to_unconfirmed_accounts(): void
+    {
+        Mail::fake();
+        $this->actingAs($this->admin, 'admin');
+
+        $this->ownerB->forceFill(['email_verified_at' => null])->save();
+        $this->action('organizacoes', 'resend-verification', $this->ownerB->id)->assertOk();
+        $this->assertDatabaseHas('platform_audit_logs', ['action' => 'panel_user.verification']);
+
+        $this->ownerB->forceFill(['email_verified_at' => now()])->save();
+        $this->action('organizacoes', 'resend-verification', $this->ownerB->id)->assertStatus(422);
+    }
+
+    public function test_platform_settings_are_saved_from_the_page_without_touching_other_groups(): void
+    {
+        Setting::put('mail_host', 'smtp.antigo.test');
+        Setting::put('mail_password', 'segredo');
+        Setting::put('gw_issuer_id', 'issuer-1');
+        $this->actingAs($this->admin, 'admin');
+
+        $this->action('plataforma', 'mail', null, ['mail_host' => 'smtp.novo.test', 'mail_port' => 465, 'mail_password' => '', 'mail_encryption' => 'ssl'])->assertOk();
+
+        $this->assertSame('smtp.novo.test', Setting::get('mail_host'));
+        $this->assertSame('465', Setting::get('mail_port'));
+        $this->assertSame('segredo', Setting::get('mail_password'));
+        $this->assertSame('issuer-1', Setting::get('gw_issuer_id'));
+
+        $this->action('plataforma', 'mail', null, ['mail_encryption' => 'xx'])->assertStatus(422);
+        $this->page('plataforma')->assertOk()->assertJsonPath('content.actions.0.key', 'mail');
     }
 
     private function asaasAccountFor(Organization $org, string $status): void

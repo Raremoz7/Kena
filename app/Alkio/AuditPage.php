@@ -19,6 +19,8 @@ class AuditPage extends Page
         'organization.payment_provider' => 'Trocou o provedor de pagamento',
         'organization.create' => 'Criou a organização',
         'panel_user.password_link' => 'Enviou link de senha',
+        'panel_user.verification' => 'Reenviou a confirmação de e-mail',
+        'panel_user.update' => 'Editou o responsável',
     ];
 
     public function key(): string

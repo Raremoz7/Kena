@@ -2,6 +2,7 @@
 
 namespace App\Support\Platform;
 
+use App\Http\Controllers\Painel\OrganizerSignupController;
 use App\Http\Controllers\SuperAdmin\ImpersonationController;
 use App\Mail\OrganizationStatusMail;
 use App\Mail\PanelPasswordResetMail;
@@ -184,6 +185,57 @@ class OrganizationAdmin
     {
         Password::broker('panel_users')->sendResetLink(['email' => $user->email]);
         PlatformAuditLog::record($admin, 'panel_user.password_link', $user->organization_id, ['panel_user_id' => $user->id]);
+    }
+
+    /** Reenvia o link de confirmação de e-mail de quem ainda não confirmou. */
+    public static function resendVerification(PanelUser $user, ?PlatformAdmin $admin): void
+    {
+        if ($user->email_verified_at !== null) {
+            throw ValidationException::withMessages(['email' => "{$user->email} já confirmou o e-mail."]);
+        }
+
+        OrganizerSignupController::sendVerification($user);
+        PlatformAuditLog::record($admin, 'panel_user.verification', $user->organization_id, ['panel_user_id' => $user->id]);
+    }
+
+    /**
+     * Corrige nome e e-mail do responsável. Se o e-mail muda, a conta volta a
+     * ficar sem confirmação e o link vai para o novo endereço (evita digitar
+     * um e-mail que ninguém lê). O contato da organização acompanha quando era
+     * o e-mail antigo.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public static function updateOwner(Organization $organization, array $values, ?PlatformAdmin $admin): void
+    {
+        $owner = self::owner($organization)
+            ?? throw ValidationException::withMessages(['organization' => "{$organization->name} não tem responsável."]);
+
+        $data = Validator::make($values, [
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('panel_users', 'email')->ignore($owner->id)],
+        ], ['email.unique' => 'Este e-mail já tem conta no painel.'], ['name' => 'nome', 'email' => 'e-mail'])->validate();
+
+        $email = mb_strtolower(trim((string) $data['email']));
+        $oldEmail = $owner->email;
+        $changed = $email !== mb_strtolower((string) $oldEmail);
+
+        DB::transaction(function () use ($owner, $organization, $data, $email, $oldEmail, $changed): void {
+            $owner->forceFill(['name' => $data['name'], 'email' => $email]);
+            if ($changed) {
+                $owner->email_verified_at = null;
+            }
+            $owner->save();
+
+            if ($changed && mb_strtolower((string) $organization->contact_email) === mb_strtolower((string) $oldEmail)) {
+                $organization->update(['contact_email' => $email]);
+            }
+        });
+
+        if ($changed) {
+            OrganizerSignupController::sendVerification($owner);
+        }
+        PlatformAuditLog::record($admin, 'panel_user.update', $organization->id, ['panel_user_id' => $owner->id, 'email' => $changed ? "{$oldEmail} -> {$email}" : null]);
     }
 
     /** Primeiro organizador da organização (quem o "entrar como" assume). */

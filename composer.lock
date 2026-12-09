@@ -12,12 +12,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/Somo-tec/Alkio-standalone",
-                "reference": "5e919baabfe5d26ba9d38e214ee61e3fdcfb91c8"
+                "reference": "4392cf6a8ace92944609bc36f971e308a0a170c5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Somo-tec/Alkio-standalone/zipball/5e919baabfe5d26ba9d38e214ee61e3fdcfb91c8",
-                "reference": "5e919baabfe5d26ba9d38e214ee61e3fdcfb91c8",
+                "url": "https://api.github.com/repos/Somo-tec/Alkio-standalone/zipball/4392cf6a8ace92944609bc36f971e308a0a170c5",
+                "reference": "4392cf6a8ace92944609bc36f971e308a0a170c5",
                 "shasum": ""
             },
             "require": {
