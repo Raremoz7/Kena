@@ -145,6 +145,7 @@ class OrganizationsPage extends Page
                 'email' => $u->email,
                 'role' => $u->role,
                 'verified' => $u->email_verified_at !== null ? 'yes' : 'no',
+                'unverified' => $u->email_verified_at === null,
             ])->all();
 
         $events = Event::query()->where('organization_id', $org->id)->latest('id')->limit(10)->get()
@@ -169,7 +170,7 @@ class OrganizationsPage extends Page
             'title' => $org->name,
             'description' => 'Cadastrada em '.($org->created_at?->format('d/m/Y') ?? '—').' · /o/'.$org->slug,
             'actions' => array_values(array_filter(
-                [...$this->rowActions(), $this->feesAction($org)],
+                [...$this->rowActions(), $this->feesAction($org), ...($owner !== null ? [$this->ownerAction($owner)] : [])],
                 fn (array $a): bool => (! isset($a['when']) || $row[$a['when']]) && (! isset($a['unless']) || ! $row[$a['unless']]),
             )),
             'blocks' => [
@@ -199,7 +200,11 @@ class OrganizationsPage extends Page
                         [
                             'title' => 'Equipe',
                             'empty' => 'Sem contas no painel.',
-                            'actions' => [Ui::action('password-link', 'Enviar link de senha', [
+                            'actions' => [Ui::action('resend-verification', 'Reenviar confirmação de e-mail', [
+                                'when' => 'unverified',
+                                'confirm' => 'Enviamos para o e-mail desta conta um novo link para confirmar o endereço.',
+                                'submit' => 'Reenviar',
+                            ]), Ui::action('password-link', 'Enviar link de senha', [
                                 'confirm' => 'Enviamos para o e-mail desta conta um link para criar uma nova senha. A senha atual continua valendo até ser trocada.',
                                 'submit' => 'Enviar',
                             ])],
@@ -240,6 +245,13 @@ class OrganizationsPage extends Page
             return Ui::result("{$org->name} criada. Enviamos para {$org->contact_email} o link para criar a senha.");
         }
 
+        if ($action === 'resend-verification') {
+            $user = PanelUser::query()->find((int) $record) ?? throw new NotFoundHttpException;
+            OrganizationAdmin::resendVerification($user, $admin);
+
+            return Ui::result("Confirmação enviada para {$user->email}.");
+        }
+
         if ($action === 'password-link') {
             // Vem da tabela "Equipe" do detalhe: o registro é a conta do painel.
             $user = PanelUser::query()->find((int) $record) ?? throw new NotFoundHttpException;
@@ -253,6 +265,7 @@ class OrganizationsPage extends Page
         return match ($action) {
             'suspend' => tap(Ui::result("Vendas de {$org->name} suspensas."), fn () => OrganizationAdmin::suspend($org, $values, $admin)),
             'reactivate' => tap(Ui::result("{$org->name} voltou a vender."), fn () => OrganizationAdmin::reactivate($org, $admin)),
+            'owner' => tap(Ui::result('Responsável atualizado.'), fn () => OrganizationAdmin::updateOwner($org, $values, $admin)),
             'fees' => tap(Ui::result("Taxas de {$org->name} atualizadas."), fn () => OrganizationAdmin::setFees($org, $values, $admin)),
             'impersonate' => $this->impersonate($org),
             default => throw new NotFoundHttpException,
@@ -297,6 +310,24 @@ class OrganizationsPage extends Page
                 ]),
             ],
             'submit' => 'Salvar taxas',
+        ]);
+    }
+
+    /**
+     * Só no detalhe: campos já preenchidos com os dados atuais do responsável.
+     *
+     * @return array<string, mixed>
+     */
+    private function ownerAction(PanelUser $owner): array
+    {
+        return Ui::action('owner', 'Editar responsável', [
+            'variant' => 'secondary',
+            'confirm' => 'Se o e-mail mudar, a conta precisa confirmá-lo de novo: o link vai para o novo endereço.',
+            'fields' => [
+                Ui::field('name', 'Nome', 'text', ['value' => $owner->name, 'required' => true]),
+                Ui::field('email', 'E-mail', 'email', ['value' => $owner->email, 'required' => true]),
+            ],
+            'submit' => 'Salvar',
         ]);
     }
 
