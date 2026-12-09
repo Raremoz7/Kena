@@ -8,6 +8,8 @@ import { Input } from '@/components/atoms/Input';
 import { Select } from '@/components/atoms/Select';
 import { Textarea } from '@/components/atoms/Textarea';
 import { FormField } from '@/components/molecules/FormField';
+import { AsaasAccountCard } from '@/components/organisms/AsaasAccountCard';
+import type { AsaasDisplay } from '@/components/organisms/AsaasAccountCard';
 import { api, ApiError } from '@/lib/veludo/api';
 import { veludoToast } from '@/lib/veludo/toast';
 
@@ -107,6 +109,7 @@ interface SettingsProps {
     organizationUrl: string;
     mp: Mp;
     mpOauth: MpOauth;
+    asaas: AsaasDisplay;
     mail: Mail;
     mailBackup: MailBackup;
     mailUsage: MailUsage;
@@ -334,6 +337,7 @@ export default function Settings({
     organizationUrl,
     mp,
     mpOauth,
+    asaas,
     mail,
     mailBackup,
     mailUsage,
@@ -693,169 +697,179 @@ export default function Settings({
                     )}
 
                     {/* Mercado Pago */}
-                    <div className="rounded-card border border-border bg-surface p-4 sm:p-6">
-                        <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
-                            <div className="flex items-center gap-2">
-                                <Icon
-                                    name="credit-card"
-                                    size={18}
-                                    className="text-accent"
-                                />
-                                <h2 className="font-display text-display-sm text-foreground uppercase">
-                                    Mercado Pago
-                                </h2>
+                    {!platform && asaas.enabled ? (
+                        <AsaasAccountCard asaas={asaas} />
+                    ) : (
+                        <div className="rounded-card border border-border bg-surface p-4 sm:p-6">
+                            <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
+                                <div className="flex items-center gap-2">
+                                    <Icon
+                                        name="credit-card"
+                                        size={18}
+                                        className="text-accent"
+                                    />
+                                    <h2 className="font-display text-display-sm text-foreground uppercase">
+                                        Mercado Pago
+                                    </h2>
+                                </div>
+                                <Badge
+                                    tone={
+                                        mp.accessTokenConfigured
+                                            ? 'success'
+                                            : 'warning'
+                                    }
+                                >
+                                    {mp.accessTokenConfigured
+                                        ? 'Configurado'
+                                        : 'Pendente'}
+                                </Badge>
                             </div>
-                            <Badge
-                                tone={
-                                    mp.accessTokenConfigured
-                                        ? 'success'
-                                        : 'warning'
-                                }
-                            >
-                                {mp.accessTokenConfigured
-                                    ? 'Configurado'
-                                    : 'Pendente'}
-                            </Badge>
-                        </div>
 
-                        <div className="mt-5 flex flex-col gap-4">
-                            {mpOauth.enabled ? (
-                                platform ? (
+                            <div className="mt-5 flex flex-col gap-4">
+                                {mpOauth.enabled ? (
+                                    platform ? (
+                                        <p className="font-body text-sm text-muted-foreground">
+                                            Cada organizador conecta a própria
+                                            conta do Mercado Pago no painel
+                                            dele. Aqui ficam o webhook e os
+                                            padrões.
+                                        </p>
+                                    ) : (
+                                        <MercadoPagoConnection
+                                            oauth={mpOauth}
+                                        />
+                                    )
+                                ) : !platform ? (
                                     <p className="font-body text-sm text-muted-foreground">
-                                        Cada organizador conecta a própria conta
-                                        do Mercado Pago no painel dele. Aqui
-                                        ficam o webhook e os padrões.
+                                        As vendas usam a conta do Mercado Pago
+                                        da plataforma.
                                     </p>
                                 ) : (
-                                    <MercadoPagoConnection oauth={mpOauth} />
-                                )
-                            ) : !platform ? (
-                                <p className="font-body text-sm text-muted-foreground">
-                                    As vendas usam a conta do Mercado Pago da
-                                    plataforma.
-                                </p>
-                            ) : (
-                                <>
-                                    <FormField
-                                        label="Public Key"
-                                        htmlFor="mp_public_key"
-                                        helper="Chave pública usada no checkout (Bricks)."
-                                    >
-                                        <Input
-                                            id="mp_public_key"
-                                            value={form.data.mp_public_key}
-                                            onChange={(e) =>
-                                                form.setData(
-                                                    'mp_public_key',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            placeholder="APP_USR-..."
-                                        />
-                                    </FormField>
+                                    <>
+                                        <FormField
+                                            label="Public Key"
+                                            htmlFor="mp_public_key"
+                                            helper="Chave pública usada no checkout (Bricks)."
+                                        >
+                                            <Input
+                                                id="mp_public_key"
+                                                value={form.data.mp_public_key}
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        'mp_public_key',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="APP_USR-..."
+                                            />
+                                        </FormField>
 
+                                        <FormField
+                                            label="Access Token"
+                                            htmlFor="mp_access_token"
+                                            helper={
+                                                mp.accessTokenConfigured
+                                                    ? 'Já configurado — deixe em branco para manter.'
+                                                    : 'Token secreto do servidor.'
+                                            }
+                                            error={form.errors.mp_access_token}
+                                        >
+                                            <Input
+                                                id="mp_access_token"
+                                                type="password"
+                                                autoComplete="off"
+                                                value={
+                                                    form.data.mp_access_token
+                                                }
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        'mp_access_token',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder={
+                                                    mp.accessTokenConfigured
+                                                        ? '•••••••• (configurado)'
+                                                        : 'APP_USR-...'
+                                                }
+                                            />
+                                        </FormField>
+                                    </>
+                                )}
+
+                                {platform && (
                                     <FormField
-                                        label="Access Token"
-                                        htmlFor="mp_access_token"
+                                        label="Webhook Secret"
+                                        htmlFor="mp_webhook_secret"
                                         helper={
-                                            mp.accessTokenConfigured
+                                            mp.webhookSecretConfigured
                                                 ? 'Já configurado — deixe em branco para manter.'
-                                                : 'Token secreto do servidor.'
+                                                : 'Assinatura dos webhooks do Mercado Pago.'
                                         }
-                                        error={form.errors.mp_access_token}
+                                        error={form.errors.mp_webhook_secret}
                                     >
                                         <Input
-                                            id="mp_access_token"
+                                            id="mp_webhook_secret"
                                             type="password"
                                             autoComplete="off"
-                                            value={form.data.mp_access_token}
+                                            value={form.data.mp_webhook_secret}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    'mp_access_token',
+                                                    'mp_webhook_secret',
                                                     e.target.value,
                                                 )
                                             }
                                             placeholder={
-                                                mp.accessTokenConfigured
+                                                mp.webhookSecretConfigured
                                                     ? '•••••••• (configurado)'
-                                                    : 'APP_USR-...'
+                                                    : ''
                                             }
                                         />
                                     </FormField>
-                                </>
-                            )}
+                                )}
 
-                            {platform && (
-                                <FormField
-                                    label="Webhook Secret"
-                                    htmlFor="mp_webhook_secret"
-                                    helper={
-                                        mp.webhookSecretConfigured
-                                            ? 'Já configurado — deixe em branco para manter.'
-                                            : 'Assinatura dos webhooks do Mercado Pago.'
-                                    }
-                                    error={form.errors.mp_webhook_secret}
-                                >
-                                    <Input
-                                        id="mp_webhook_secret"
-                                        type="password"
-                                        autoComplete="off"
-                                        value={form.data.mp_webhook_secret}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'mp_webhook_secret',
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder={
-                                            mp.webhookSecretConfigured
-                                                ? '•••••••• (configurado)'
-                                                : ''
-                                        }
-                                    />
-                                </FormField>
-                            )}
-
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <FormField
-                                    label="Descritor na fatura"
-                                    htmlFor="mp_statement_descriptor"
-                                >
-                                    <Input
-                                        id="mp_statement_descriptor"
-                                        value={
-                                            form.data.mp_statement_descriptor
-                                        }
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'mp_statement_descriptor',
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="KENA INGRESSOS"
-                                    />
-                                </FormField>
-                                <FormField
-                                    label="Expiração do Pix (min)"
-                                    htmlFor="mp_pix_expiration"
-                                    error={form.errors.mp_pix_expiration}
-                                >
-                                    <Input
-                                        id="mp_pix_expiration"
-                                        type="number"
-                                        inputMode="numeric"
-                                        value={form.data.mp_pix_expiration}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'mp_pix_expiration',
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                </FormField>
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <FormField
+                                        label="Descritor na fatura"
+                                        htmlFor="mp_statement_descriptor"
+                                    >
+                                        <Input
+                                            id="mp_statement_descriptor"
+                                            value={
+                                                form.data
+                                                    .mp_statement_descriptor
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'mp_statement_descriptor',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="KENA INGRESSOS"
+                                        />
+                                    </FormField>
+                                    <FormField
+                                        label="Expiração do Pix (min)"
+                                        htmlFor="mp_pix_expiration"
+                                        error={form.errors.mp_pix_expiration}
+                                    >
+                                        <Input
+                                            id="mp_pix_expiration"
+                                            type="number"
+                                            inputMode="numeric"
+                                            value={form.data.mp_pix_expiration}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'mp_pix_expiration',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </FormField>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    )}
 
                     {platform && (
                         <>

@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\SuperAdmin\ImpersonationController;
 use App\Mail\TicketsIssuedMail;
+use App\Models\AsaasAccount;
 use App\Models\MercadoPagoAccount;
 use App\Models\Organization;
 use App\Models\Setting;
+use App\Services\Payments\AsaasSubaccountService;
 use App\Services\Payments\MercadoPagoDiagnostic;
 use App\Services\Payments\MercadoPagoOAuth;
 use App\Support\CurrentOrganization;
@@ -71,6 +73,7 @@ class SettingsController extends Controller
                 'configured' => GoogleWalletSettings::isConfigured(),
             ] : ['issuerId' => '', 'classId' => '', 'saEmail' => '', 'privateKeyConfigured' => false, 'configured' => false],
             'mpOauth' => $this->oauthDisplay($platform),
+            'asaas' => $this->asaasDisplay($platform),
             'webhookUrl' => $platform ? route('webhooks.mercadopago') : '',
             'saveUrl' => $platform ? route('super.settings.update') : route('admin.settings.update'),
             'testMailUrl' => $platform ? route('super.settings.test-mail') : '',
@@ -200,6 +203,43 @@ class SettingsController extends Controller
         }
 
         return back();
+    }
+
+    /**
+     * Estado da conta de pagamento Asaas para a tela. Nunca inclui chaves.
+     *
+     * @return array<string, mixed>
+     */
+    private function asaasDisplay(bool $platform): array
+    {
+        $organizationId = CurrentOrganization::id() ?? Organization::DEFAULT_ID;
+        // A principal vende pelo Mercado Pago; a plataforma não tem conta própria aqui.
+        if ($platform || ! AsaasSubaccountService::enabled() || $organizationId === Organization::DEFAULT_ID) {
+            return ['enabled' => false];
+        }
+
+        $organization = Organization::query()->find($organizationId);
+        $account = AsaasAccount::forOrganization($organizationId);
+
+        return [
+            'enabled' => true,
+            'storeUrl' => route('admin.settings.asaas.store'),
+            'refreshUrl' => route('admin.settings.asaas.refresh'),
+            'flash' => session('asaas'),
+            'blocked' => session()->has(ImpersonationController::SESSION_KEY),
+            'prefill' => [
+                'name' => (string) $organization?->name,
+                'email' => (string) $organization?->contact_email,
+                'cpfCnpj' => (string) $organization?->document,
+            ],
+            'account' => $account === null ? null : [
+                'status' => $account->status,
+                'detail' => $account->status_detail ?? [],
+                'brandingStatus' => $account->checkout_branding_status,
+                'checkedAt' => $account->status_checked_at?->toIso8601String(),
+                'environment' => $account->environment,
+            ],
+        ];
     }
 
     /**

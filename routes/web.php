@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\AsaasAccountController;
 use App\Http\Controllers\Admin\BuyerController as AdminBuyerController;
 use App\Http\Controllers\Admin\CheckInController;
 use App\Http\Controllers\Admin\CouponController;
@@ -315,6 +316,9 @@ Route::middleware(['auth:painel', 'auth.session', 'can-manage'])->group(function
         Route::get('/organizadores/config/mercadopago/conectar', [MercadoPagoConnectController::class, 'connect'])->name('admin.settings.mp.connect');
         Route::get('/organizadores/config/mercadopago/callback', [MercadoPagoConnectController::class, 'callback'])->name('admin.settings.mp.callback');
         Route::post('/organizadores/config/mercadopago/desconectar', [MercadoPagoConnectController::class, 'disconnect'])->name('admin.settings.mp.disconnect');
+        // Conta de pagamento Asaas do organizador. 404 enquanto KENA_ASAAS_ENABLED estiver desligado.
+        Route::post('/organizadores/config/asaas', [AsaasAccountController::class, 'store'])->name('admin.settings.asaas.store');
+        Route::post('/organizadores/config/asaas/atualizar', [AsaasAccountController::class, 'refresh'])->name('admin.settings.asaas.refresh');
 
     });
 });
