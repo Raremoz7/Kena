@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Kena;
 
+use App\Models\AsaasAccount;
 use App\Models\Event;
 use App\Models\EventSession;
 use App\Models\Order;
@@ -9,6 +10,7 @@ use App\Models\Organization;
 use App\Models\PanelUser;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformAuditLog;
+use App\Models\Refund;
 use App\Models\User;
 use App\Services\OrderService;
 use App\Services\SeatReservationService;
@@ -90,7 +92,7 @@ class SuperAdminTest extends TestCase
         $keys = collect($this->actingAs($this->admin, 'admin')->getJson('/alkio/api/pages')->assertOk()->json('pages'))->pluck('key')->all();
 
         // A ordem na tela vem do grupo e da posição de cada página; aqui só importa quais existem.
-        $this->assertEqualsCanonicalizing(['visao-geral', 'organizacoes', 'eventos', 'pedidos', 'registro', 'plataforma'], $keys);
+        $this->assertEqualsCanonicalizing(['visao-geral', 'organizacoes', 'eventos', 'pedidos', 'estornos', 'registro', 'plataforma'], $keys);
     }
 
     public function test_super_admin_sees_every_organization_event_and_order(): void
@@ -120,6 +122,31 @@ class SuperAdminTest extends TestCase
         $this->assertSame(round($orders->sum('fee_cents') / 100, 2), (float) $stats[1]['value']);
         $this->assertCount(12, $res->json('content.blocks.1.blocks.0.0.items'));
         $this->assertCount(2, $res->json('content.blocks.1.blocks.1.0.rows'));
+    }
+
+    public function test_refunds_page_lists_every_organization(): void
+    {
+        Refund::create(['order_id' => $this->orderB->id, 'amount_cents' => 5000, 'reason' => 'Chargeback', 'status' => Refund::STATUS_DONE]);
+        $this->actingAs($this->admin, 'admin');
+
+        $this->page('estornos')->assertOk()
+            ->assertJsonPath('content.blocks.0.pagination.total', 1)
+            ->assertJsonPath('content.blocks.0.rows.0.organization.label', 'Teatro B');
+        $this->page('estornos', 'organizacao='.$this->b->id)->assertJsonPath('content.blocks.0.pagination.total', 1);
+        $this->page('estornos', 'status='.Refund::STATUS_FAILED)->assertJsonPath('content.blocks.0.pagination.total', 0);
+    }
+
+    public function test_payment_status_shows_the_asaas_subaccount(): void
+    {
+        config(['kena.asaas.environment' => 'sandbox']);
+        AsaasAccount::withoutGlobalScopes()->create([
+            'organization_id' => $this->b->id, 'asaas_account_id' => 'acc_1', 'wallet_id' => 'w_1', 'api_key' => 'k', 'webhook_token' => 't',
+            'environment' => 'sandbox', 'cpf_cnpj' => '12345678909', 'status' => AsaasAccount::STATUS_ACTIVE,
+        ]);
+        $this->actingAs($this->admin, 'admin');
+
+        $rows = collect($this->page('organizacoes')->assertOk()->json('content.blocks.0.rows'))->keyBy('id');
+        $this->assertSame('asaas', $rows[$this->b->id]['payment']);
     }
 
     public function test_suspend_reactivate_and_fee_are_audited(): void

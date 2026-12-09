@@ -35,6 +35,7 @@ return [
         Alkio\OrganizationsPage::class,
         Alkio\EventsPage::class,
         Alkio\OrdersPage::class,
+        Alkio\RefundsPage::class,
         Alkio\AuditPage::class,
         Alkio\SettingsPage::class,
     ],
