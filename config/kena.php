@@ -82,6 +82,8 @@ return [
         'environment' => env('ASAAS_ENV', 'sandbox'),
         'api_key' => env('ASAAS_ENV', 'sandbox') === 'production' ? env('ASAAS_API_KEY') : env('ASAAS_SANDBOX_API_KEY'),
         'base_url' => env('ASAAS_ENV', 'sandbox') === 'production' ? 'https://api.asaas.com' : 'https://api-sandbox.asaas.com',
+        // walletId da conta-pai da Somo: destino do split da taxa. Vazio = busca na API (GET /v3/wallets/).
+        'platform_wallet_id' => env('ASAAS_PLATFORM_WALLET_ID'),
         // Vazio = /webhooks/asaas deste servidor.
         'webhook_url' => env('ASAAS_WEBHOOK_URL'),
         // E-mail que o Asaas avisa se a fila do webhook parar.

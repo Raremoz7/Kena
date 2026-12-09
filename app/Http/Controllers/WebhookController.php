@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AsaasAccount;
 use App\Services\Payments\MercadoPagoSignature;
 use App\Services\WebhookService;
 use App\Support\MercadoPagoSettings;
@@ -46,6 +47,28 @@ class WebhookController extends Controller
         }
 
         $this->webhooks->handleMercadoPago($request->all());
+
+        return response()->noContent();
+    }
+
+    /**
+     * Webhook do Asaas. Cada subconta tem o próprio token (header asaas-access-token)
+     * e o payload traz account.id: o token precisa ser o da conta que mandou o evento.
+     */
+    public function asaas(Request $request): Response
+    {
+        $accountId = (string) data_get($request->all(), 'account.id', '');
+        $account = $accountId === '' ? null : AsaasAccount::withoutGlobalScopes()
+            ->where('asaas_account_id', $accountId)
+            ->latest('id')
+            ->first();
+        $token = (string) $request->header('asaas-access-token', '');
+
+        if ($account === null || $token === '' || ! hash_equals($account->webhook_token, $token)) {
+            abort(401, 'Webhook do Asaas inválido.');
+        }
+
+        $this->webhooks->handleAsaas($account, $request->all());
 
         return response()->noContent();
     }

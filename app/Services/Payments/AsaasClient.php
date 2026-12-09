@@ -30,10 +30,19 @@ class AsaasClient
         return new self($account->api_key);
     }
 
-    /** @return array<string, mixed> */
-    public function get(string $path): array
+    /**
+     * @param  array<string, scalar>  $query
+     * @return array<string, mixed>
+     */
+    public function get(string $path, array $query = []): array
     {
-        return $this->send(fn (PendingRequest $r) => $r->get($path), 'GET', $path);
+        return $this->send(fn (PendingRequest $r) => $r->get($path, $query), 'GET', $path);
+    }
+
+    /** @return array<string, mixed> */
+    public function delete(string $path): array
+    {
+        return $this->send(fn (PendingRequest $r) => $r->delete($path), 'DELETE', $path);
     }
 
     /**

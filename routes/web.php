@@ -78,6 +78,10 @@ Route::get('/api/sessoes/{session}/disponibilidade', [AvailabilityController::cl
 Route::post('/webhooks/mercadopago', [WebhookController::class, 'mercadopago'])
     ->middleware('throttle:120,1')
     ->name('webhooks.mercadopago');
+// Webhook do Asaas (público, autenticado pelo token da subconta, idempotente).
+Route::post('/webhooks/asaas', [WebhookController::class, 'asaas'])
+    ->middleware('throttle:300,1')
+    ->name('webhooks.asaas');
 
 // Style guide (referência de DS)
 Route::get('/style-guide', [BuyerController::class, 'styleGuide'])->name('style-guide');
