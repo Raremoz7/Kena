@@ -15,6 +15,7 @@ use App\Models\SessionSeat;
 use App\Models\User;
 use App\Services\Payments\PaymentGateway;
 use App\Services\Payments\PaymentResult;
+use App\Services\Payments\RoutingPaymentGateway;
 use App\Services\Photos\PhotoOrderService;
 use App\Services\Photos\PhotoPricing;
 use App\Support\MercadoPagoSettings;
@@ -269,7 +270,7 @@ class PaymentService
 
         $payment = Payment::create([
             'order_id' => $order->id,
-            'gateway' => 'mercadopago',
+            'gateway' => RoutingPaymentGateway::providerForOrder($order),
             // Conta conectada por OAuth que recebeu a venda (null com OAuth desligado).
             'mercadopago_account_id' => MercadoPagoSettings::currentAccountId($order->organization_id),
             'method' => $method,

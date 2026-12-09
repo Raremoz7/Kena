@@ -5,8 +5,8 @@ namespace App\Providers;
 use App\Models\Event;
 use App\Models\EventSession;
 use App\Models\Setting;
-use App\Services\Payments\MercadoPagoGateway;
 use App\Services\Payments\PaymentGateway;
+use App\Services\Payments\RoutingPaymentGateway;
 use App\Services\Photos\Drive\DriveClient;
 use App\Services\Photos\Faces\FaceDetector;
 use App\Services\Photos\Faces\PythonFaceDetector;
@@ -33,7 +33,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(PaymentGateway::class, MercadoPagoGateway::class);
+        $this->app->bind(PaymentGateway::class, RoutingPaymentGateway::class);
         // Originais das fotos: o prefixo do original_ref escolhe entre a pasta local e o Google Drive.
         $this->app->singleton(DriveClient::class, fn (): DriveClient => DriveClient::fromConfig());
         $this->app->bind(PhotoOriginalStore::class, RoutingPhotoOriginalStore::class);

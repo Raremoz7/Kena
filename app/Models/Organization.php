@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
  * @property string $slug
  * @property string|null $document
  * @property string|null $contact_email
+ * @property string $payment_provider
  * @property string $status
  * @property Carbon|null $suspended_at
  * @property string|null $suspended_reason
@@ -33,6 +34,11 @@ class Organization extends Model
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_SUSPENDED = 'suspended';
+
+    /** Provedores de pagamento que uma organização pode usar. */
+    public const PROVIDER_MERCADOPAGO = 'mercadopago';
+
+    public const PROVIDER_ASAAS = 'asaas';
 
     /** Organização criada pela migração com todos os dados de antes do multi-tenant. */
     public const DEFAULT_ID = 1;
