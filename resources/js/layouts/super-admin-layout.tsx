@@ -10,16 +10,13 @@ import { usePageNavigating } from '@/hooks/use-page-navigating';
 import { cn } from '@/lib/utils';
 import { useFlashToasts } from '@/lib/veludo/use-flash-toasts';
 
+// O superadmin mora no Alkio (/alkio). Esta casca só abre as configurações
+// da plataforma, que ainda são uma tela do Kena.
 const nav: { label: string; href: string; icon: IconName }[] = [
-    { label: 'Visão geral', href: '/admin', icon: 'home' },
-    { label: 'Organizações', href: '/admin/organizacoes', icon: 'users' },
-    { label: 'Eventos', href: '/admin/eventos', icon: 'ticket' },
-    { label: 'Pedidos', href: '/admin/pedidos', icon: 'receipt' },
-    { label: 'Registro', href: '/admin/registro', icon: 'shield' },
     { label: 'Configurações', href: '/admin/config', icon: 'settings' },
 ];
 
-/** Área do super admin (/admin): todos os organizadores, separada do painel. */
+/** Casca das telas do superadmin que ainda são do Kena (/admin/config). */
 export default function SuperAdminLayout({
     children,
 }: {
@@ -29,10 +26,7 @@ export default function SuperAdminLayout({
     const navigating = usePageNavigating();
     const { url, props } = usePage();
     const admin = props.auth?.superAdmin;
-    const active = (href: string) =>
-        href === '/admin'
-            ? url.split('?')[0] === '/admin'
-            : isNavActive(url, href);
+    const active = (href: string) => isNavActive(url, href);
 
     return (
         <div className="flex min-h-dvh flex-col bg-bg md:flex-row">
@@ -49,6 +43,13 @@ export default function SuperAdminLayout({
                     aria-label="Super admin"
                     className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:gap-0.5 md:overflow-visible md:p-3"
                 >
+                    <a
+                        href="/alkio"
+                        className="flex shrink-0 items-center gap-3 rounded-btn px-3 py-2 font-body text-sm text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+                    >
+                        <Icon name="home" size={18} />
+                        Voltar ao Alkio
+                    </a>
                     {nav.map((item) => (
                         <Link
                             key={item.href}
@@ -78,16 +79,6 @@ export default function SuperAdminLayout({
                                 {admin.email}
                             </p>
                         </div>
-                        <Link
-                            href="/admin/logout"
-                            method="post"
-                            as="button"
-                            aria-label="Sair do admin"
-                            title="Sair do admin"
-                            className="shrink-0 rounded-btn p-2 text-faint hover:bg-surface-2 hover:text-foreground"
-                        >
-                            <Icon name="logout" size={18} />
-                        </Link>
                     </div>
                 )}
             </aside>

@@ -116,7 +116,7 @@ export default function AdminCoupons({
                     description="Códigos de desconto aplicados no checkout."
                     primary={{
                         label: 'Novo cupom',
-                        href: '/painel/cupons/novo',
+                        href: '/organizadores/cupons/novo',
                     }}
                 />
 
@@ -128,7 +128,7 @@ export default function AdminCoupons({
                         return (
                             <MobileListItem
                                 key={c.id}
-                                href={`/painel/cupons/${c.id}/editar`}
+                                href={`/organizadores/cupons/${c.id}/editar`}
                                 title={
                                     <span className="font-mono font-semibold">
                                         {c.code}
@@ -243,7 +243,7 @@ export default function AdminCoupons({
                                                     variant="ghost"
                                                 >
                                                     <Link
-                                                        href={`/painel/cupons/${c.id}/editar`}
+                                                        href={`/organizadores/cupons/${c.id}/editar`}
                                                     >
                                                         <Icon
                                                             name="eye"
@@ -296,7 +296,7 @@ export default function AdminCoupons({
                 confirmLabel="Excluir"
                 onConfirm={() => {
                     if (removing) {
-                        router.delete(`/painel/cupons/${removing.id}`, {
+                        router.delete(`/organizadores/cupons/${removing.id}`, {
                             preserveScroll: true,
                         });
                     }

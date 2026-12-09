@@ -77,7 +77,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     return (
         <div className="flex min-h-dvh bg-bg">
             <Head>
-                <link rel="manifest" href="/painel.webmanifest" />
+                <link rel="manifest" href="/organizadores.webmanifest" />
                 <meta name="apple-mobile-web-app-capable" content="yes" />
                 <meta name="mobile-web-app-capable" content="yes" />
                 <meta name="apple-mobile-web-app-title" content="Kena Painel" />

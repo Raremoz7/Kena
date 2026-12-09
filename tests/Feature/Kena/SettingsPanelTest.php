@@ -114,6 +114,6 @@ class SettingsPanelTest extends TestCase
 
         // Chamada JSON sem login do painel: 401 (visita normal redireciona ao login).
         $this->actingAs($buyer)->postJson(route('super.settings.test-mail'))->assertUnauthorized();
-        $this->actingAs($buyer)->post(route('super.settings.test-mail'))->assertRedirect(route('super.login'));
+        $this->actingAs($buyer)->post(route('super.settings.test-mail'))->assertRedirect('/alkio/login');
     }
 }

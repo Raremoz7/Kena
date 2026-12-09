@@ -128,7 +128,7 @@ class MultiTenantPaymentTest extends TestCase
 
         $this->actingAs($organizerB, 'painel')
             ->withSession(['mp_oauth_attempt' => ['state' => 'abc', 'verifier' => null]])
-            ->get('/painel/config/mercadopago/callback?code=TG&state=abc')
+            ->get('/organizadores/config/mercadopago/callback?code=TG&state=abc')
             ->assertSessionHas('mp_oauth.type', 'error');
 
         $account = MercadoPagoAccount::withoutGlobalScopes()->where('mp_user_id', '100')->firstOrFail();

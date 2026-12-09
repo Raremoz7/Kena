@@ -76,7 +76,7 @@ class PendingFlowsTest extends TestCase
         Mail::fake();
         $user = PanelUser::factory()->create(['email' => 'ana@teatro.test']);
 
-        $this->post('/painel/esqueci-senha', ['email' => 'ana@teatro.test'])->assertRedirect('/painel/login');
+        $this->post('/organizadores/esqueci-senha', ['email' => 'ana@teatro.test'])->assertRedirect('/organizadores/login');
 
         $url = null;
         Mail::assertSent(PanelPasswordResetMail::class, function (PanelPasswordResetMail $m) use (&$url): bool {
@@ -84,15 +84,15 @@ class PendingFlowsTest extends TestCase
 
             return $m->hasTo('ana@teatro.test');
         });
-        $this->assertStringContainsString('/painel/redefinir-senha/', (string) $url);
+        $this->assertStringContainsString('/organizadores/redefinir-senha/', (string) $url);
 
-        preg_match('#/painel/redefinir-senha/([^?]+)#', (string) $url, $m);
+        preg_match('#/organizadores/redefinir-senha/([^?]+)#', (string) $url, $m);
         $this->get((string) $url)->assertOk()->assertInertia(fn (Assert $p) => $p->component('painel/reset-password'));
-        $this->post('/painel/redefinir-senha', [
+        $this->post('/organizadores/redefinir-senha', [
             'token' => $m[1], 'email' => 'ana@teatro.test', 'password' => 'novaSenha123', 'password_confirmation' => 'novaSenha123',
-        ])->assertRedirect('/painel/login');
+        ])->assertRedirect('/organizadores/login');
 
-        $this->post('/painel/login', ['email' => 'ana@teatro.test', 'password' => 'novaSenha123'])->assertSessionHasNoErrors();
+        $this->post('/organizadores/login', ['email' => 'ana@teatro.test', 'password' => 'novaSenha123'])->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($user, 'painel');
     }
 
@@ -101,8 +101,8 @@ class PendingFlowsTest extends TestCase
         Mail::fake();
         User::factory()->create(['email' => 'comprador@x.test']);
 
-        $this->post('/painel/esqueci-senha', ['email' => 'comprador@x.test'])
-            ->assertRedirect('/painel/login')
+        $this->post('/organizadores/esqueci-senha', ['email' => 'comprador@x.test'])
+            ->assertRedirect('/organizadores/login')
             ->assertSessionHas('status');
 
         Mail::assertNothingSent();
@@ -112,7 +112,7 @@ class PendingFlowsTest extends TestCase
     {
         PanelUser::factory()->create(['email' => 'ana@teatro.test']);
 
-        $this->post('/painel/redefinir-senha', [
+        $this->post('/organizadores/redefinir-senha', [
             'token' => 'falso', 'email' => 'ana@teatro.test', 'password' => 'novaSenha123', 'password_confirmation' => 'novaSenha123',
         ])->assertSessionHasErrors('email');
     }
@@ -127,11 +127,11 @@ class PendingFlowsTest extends TestCase
         PanelUser::factory()->forOrganization($b)->staff()->create(['email' => 'portaria@b.test']);
         $as = $this->actingAs(PlatformAdmin::factory()->create(), 'admin');
 
-        $as->post("/admin/organizacoes/{$b->id}/suspender", ['reason' => 'Denúncia']);
+        $as->postJson('/alkio/api/pages/organizacoes/actions/suspend', ['record' => $b->id, 'values' => ['reason' => 'Denúncia']])->assertOk();
         Mail::assertQueued(OrganizationStatusMail::class, fn (OrganizationStatusMail $m): bool => $m->suspended
             && $m->reason === 'Denúncia' && $m->hasTo('dono@b.test') && ! $m->hasTo('portaria@b.test'));
 
-        $as->post("/admin/organizacoes/{$b->id}/reativar");
+        $as->postJson('/alkio/api/pages/organizacoes/actions/reactivate', ['record' => $b->id])->assertOk();
         Mail::assertQueued(OrganizationStatusMail::class, fn (OrganizationStatusMail $m): bool => ! $m->suspended && $m->hasTo('dono@b.test'));
     }
 
@@ -144,7 +144,7 @@ class PendingFlowsTest extends TestCase
         $this->post('/organizador/cadastro', [
             'organization_name' => 'Cia Nova', 'name' => 'Rui', 'email' => 'rui@gmail.com',
             'password' => 'senha1234', 'password_confirmation' => 'senha1234', 'accept_terms' => '1',
-        ])->assertRedirect('/painel/login');
+        ])->assertRedirect('/organizadores/login');
 
         Mail::assertQueued(NewOrganizerSignupMail::class, fn (NewOrganizerSignupMail $m): bool => $m->hasTo('somo@somo.test')
             && $m->organizationName === 'Cia Nova' && $m->ownerEmail === 'rui@gmail.com');
@@ -155,7 +155,7 @@ class PendingFlowsTest extends TestCase
     public function test_organizer_contact_appears_on_event_and_tickets_email(): void
     {
         $this->actingAs(PanelUser::factory()->create(), 'painel')
-            ->post('/painel/config', ['organization_email' => 'Contato@Teatro.test'])
+            ->post('/organizadores/config', ['organization_email' => 'Contato@Teatro.test'])
             ->assertRedirect();
         $this->assertSame('contato@teatro.test', Organization::find(Organization::DEFAULT_ID)?->contact_email);
 
@@ -185,18 +185,18 @@ class PendingFlowsTest extends TestCase
 
         // Muda só a das fotos: o ingresso continua com a dele.
         $admin = $this->actingAs(PlatformAdmin::factory()->create(), 'admin');
-        $admin->put("/admin/organizacoes/{$org->id}/taxa", ['photo_fee_percent' => 10]);
+        $admin->postJson('/alkio/api/pages/organizacoes/actions/fees', ['record' => $org->id, 'values' => ['photo_fee_percent' => 10]])->assertOk();
         $this->assertSame(10.0, $org->fresh()?->photoFeePercent());
         $this->assertSame(6.0, $org->fresh()?->serviceFeePercent());
         $this->assertSame(600, app(PhotoPricing::class)->quote($gallery->fresh() ?? $gallery, 3)['fee_cents']);
 
         // E vice-versa.
-        $admin->put("/admin/organizacoes/{$org->id}/taxa", ['fee_percent' => 4]);
+        $admin->postJson('/alkio/api/pages/organizacoes/actions/fees', ['record' => $org->id, 'values' => ['fee_percent' => 4]])->assertOk();
         $this->assertSame(4.0, $org->fresh()?->serviceFeePercent());
         $this->assertSame(10.0, $org->fresh()?->photoFeePercent());
 
         // Zero desliga a taxa das fotos.
-        $admin->put("/admin/organizacoes/{$org->id}/taxa", ['photo_fee_percent' => 0]);
+        $admin->postJson('/alkio/api/pages/organizacoes/actions/fees', ['record' => $org->id, 'values' => ['photo_fee_percent' => 0]])->assertOk();
         $this->assertSame(0, app(PhotoPricing::class)->quote($gallery->fresh() ?? $gallery, 3)['fee_cents']);
     }
 }

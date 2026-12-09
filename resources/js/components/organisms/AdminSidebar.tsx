@@ -31,34 +31,34 @@ const groups: AdminNavGroup[] = [
             {
                 label: 'Visão geral',
                 short: 'Início',
-                href: '/painel',
+                href: '/organizadores',
                 icon: 'home',
                 organizerOnly: true,
                 primary: true,
             },
             {
                 label: 'Eventos',
-                href: '/painel/eventos',
+                href: '/organizadores/eventos',
                 icon: 'ticket',
                 organizerOnly: true,
                 primary: true,
             },
             {
                 label: 'Pedidos',
-                href: '/painel/pedidos',
+                href: '/organizadores/pedidos',
                 icon: 'receipt',
                 organizerOnly: true,
                 primary: true,
             },
             {
                 label: 'Fotos',
-                href: '/painel/fotos',
+                href: '/organizadores/fotos',
                 icon: 'image',
                 organizerOnly: true,
             },
             {
                 label: 'Compradores',
-                href: '/painel/compradores',
+                href: '/organizadores/compradores',
                 icon: 'user',
                 organizerOnly: true,
             },
@@ -69,13 +69,13 @@ const groups: AdminNavGroup[] = [
         items: [
             {
                 label: 'Cupons',
-                href: '/painel/cupons',
+                href: '/organizadores/cupons',
                 icon: 'tag',
                 organizerOnly: true,
             },
             {
                 label: 'Cortesias',
-                href: '/painel/cortesias',
+                href: '/organizadores/cortesias',
                 icon: 'gift',
                 organizerOnly: true,
             },
@@ -86,31 +86,31 @@ const groups: AdminNavGroup[] = [
         items: [
             {
                 label: 'Check-in',
-                href: '/painel/checkin',
+                href: '/organizadores/checkin',
                 icon: 'qr',
                 primary: true,
             },
             {
                 label: 'Locais',
-                href: '/painel/locais',
+                href: '/organizadores/locais',
                 icon: 'map-pin',
                 organizerOnly: true,
             },
             {
                 label: 'Equipe',
-                href: '/painel/equipe',
+                href: '/organizadores/equipe',
                 icon: 'users',
                 organizerOnly: true,
             },
             {
                 label: 'Configurações',
-                href: '/painel/config',
+                href: '/organizadores/config',
                 icon: 'settings',
                 organizerOnly: true,
             },
             {
                 label: 'Minha conta',
-                href: '/painel/conta',
+                href: '/organizadores/conta',
                 icon: 'user',
             },
         ],
@@ -120,7 +120,7 @@ const groups: AdminNavGroup[] = [
 export function isNavActive(url: string, href: string): boolean {
     const path = url.split('?')[0];
 
-    return path === href || (href !== '/painel' && path.startsWith(href));
+    return path === href || (href !== '/organizadores' && path.startsWith(href));
 }
 
 /** Grupos e itens visíveis para o usuário logado (staff só vê o check-in). */

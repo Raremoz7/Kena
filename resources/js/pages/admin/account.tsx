@@ -21,12 +21,12 @@ export default function Account({
 
     function saveProfile(e: FormEvent) {
         e.preventDefault();
-        profile.put('/painel/conta', { preserveScroll: true });
+        profile.put('/organizadores/conta', { preserveScroll: true });
     }
 
     function savePassword(e: FormEvent) {
         e.preventDefault();
-        password.put('/painel/conta/senha', {
+        password.put('/organizadores/conta/senha', {
             preserveScroll: true,
             onSuccess: () => password.reset(),
         });

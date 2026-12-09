@@ -19,7 +19,7 @@ export default function AdminEvents({
                     description="Gerencie eventos, sessões e preços."
                     primary={{
                         label: 'Novo evento',
-                        href: '/painel/eventos/novo',
+                        href: '/organizadores/eventos/novo',
                     }}
                 />
                 <AdminEventsTable events={events.data} editable />

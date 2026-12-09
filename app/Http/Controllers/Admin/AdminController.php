@@ -77,15 +77,15 @@ class AdminController extends Controller
             'label' => 'Completar o perfil (nome público e e-mail de contato)',
             // O nome que a migração dá à organização de antes não serve ao público.
             'done' => $organization !== null && filled($organization->contact_email) && $organization->name !== Organization::DEFAULT_NAME,
-            'href' => '/painel/config',
+            'href' => '/organizadores/config',
         ]];
         if (MercadoPagoOAuth::enabled()) {
             // hasAccessToken cobre a conta conectada e a credencial do servidor (principal).
-            $steps[] = ['key' => 'mp', 'label' => 'Conectar sua conta do Mercado Pago', 'done' => MercadoPagoSettings::hasAccessToken(), 'href' => '/painel/config'];
+            $steps[] = ['key' => 'mp', 'label' => 'Conectar sua conta do Mercado Pago', 'done' => MercadoPagoSettings::hasAccessToken(), 'href' => '/organizadores/config'];
         }
-        $steps[] = ['key' => 'venue', 'label' => 'Cadastrar o local e o mapa de assentos', 'done' => Venue::query()->exists(), 'href' => '/painel/locais/novo'];
-        $steps[] = ['key' => 'event', 'label' => 'Criar o evento e as sessões', 'done' => Event::query()->exists(), 'href' => '/painel/eventos/novo'];
-        $steps[] = ['key' => 'publish', 'label' => 'Publicar (status "À venda")', 'done' => Event::query()->whereIn('status', ['on_sale', 'sold_out'])->exists(), 'href' => '/painel/eventos'];
+        $steps[] = ['key' => 'venue', 'label' => 'Cadastrar o local e o mapa de assentos', 'done' => Venue::query()->exists(), 'href' => '/organizadores/locais/novo'];
+        $steps[] = ['key' => 'event', 'label' => 'Criar o evento e as sessões', 'done' => Event::query()->exists(), 'href' => '/organizadores/eventos/novo'];
+        $steps[] = ['key' => 'publish', 'label' => 'Publicar (status "À venda")', 'done' => Event::query()->whereIn('status', ['on_sale', 'sold_out'])->exists(), 'href' => '/organizadores/eventos'];
 
         return collect($steps)->every(fn (array $s): bool => $s['done']) ? null : $steps;
     }

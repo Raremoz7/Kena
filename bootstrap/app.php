@@ -32,20 +32,20 @@ return Application::configure(basePath: dirname(__DIR__))
         // route model binding e um id de outro organizador abriria a página.
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureCanManage::class);
 
-        // Sem sessão de painel, /painel/* vai para o login do painel — nunca
+        // Sem sessão de painel, /organizadores/* vai para o login do painel — nunca
         // para o /login do comprador, que é outro guard.
         $middleware->redirectGuestsTo(
             fn (Request $request) => match (true) {
-                $request->is('painel', 'painel/*') => route('painel.login'),
-                $request->is('admin', 'admin/*') => route('super.login'),
+                $request->is('organizadores', 'organizadores/*') => route('painel.login'),
+                $request->is('admin', 'admin/*', 'alkio', 'alkio/*') => '/alkio/login',
                 default => route('login'),
             },
         );
         // Logado e voltando ao login: cada área volta para a própria casa.
         $middleware->redirectUsersTo(
             fn (Request $request) => match (true) {
-                $request->is('admin/*') => route('super.dashboard'),
-                $request->is('painel/*', 'organizador/*') => route('painel'),
+                $request->is('admin/*', 'alkio/*') => '/alkio',
+                $request->is('organizadores/*', 'organizador/*') => route('painel'),
                 default => '/',
             },
         );

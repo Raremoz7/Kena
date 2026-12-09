@@ -89,7 +89,7 @@ class MultiTenantIsolationTest extends TestCase
     {
         $as = $this->actingAs($this->orgA, 'painel');
 
-        foreach (['/painel', '/painel/eventos', '/painel/pedidos', '/painel/cupons', '/painel/locais', '/painel/equipe', '/painel/fotos', '/painel/cortesias'] as $url) {
+        foreach (['/organizadores', '/organizadores/eventos', '/organizadores/pedidos', '/organizadores/cupons', '/organizadores/locais', '/organizadores/equipe', '/organizadores/fotos', '/organizadores/cortesias'] as $url) {
             $body = (string) $as->get($url)->assertOk()->getContent();
             $this->assertStringNotContainsString('Espetaculo Secreto B', $body, $url);
             $this->assertStringNotContainsString($this->orderB->reference, $body, $url);
@@ -100,7 +100,7 @@ class MultiTenantIsolationTest extends TestCase
 
     public function test_overview_counts_only_own_revenue(): void
     {
-        $this->actingAs($this->orgA, 'painel')->get('/painel')
+        $this->actingAs($this->orgA, 'painel')->get('/organizadores')
             ->assertInertia(fn (Assert $page) => $page
                 ->where('kpis.events', 1)
                 ->where('kpis.sessions', 1)
@@ -114,20 +114,20 @@ class MultiTenantIsolationTest extends TestCase
         $eventB = $this->sessionB->event_id;
         $venueB = $this->sessionB->event->venue_id;
 
-        $as->get("/painel/eventos/{$eventB}/editar")->assertNotFound();
-        $as->put("/painel/eventos/{$eventB}", [])->assertNotFound();
-        $as->delete("/painel/eventos/{$eventB}")->assertNotFound();
-        $as->get("/painel/locais/{$venueB}/editar")->assertNotFound();
-        $as->delete("/painel/locais/{$venueB}")->assertNotFound();
-        $as->get("/painel/sessoes/{$this->sessionB->id}/assentos")->assertNotFound();
-        $as->get("/painel/sessoes/{$this->sessionB->id}/lotes")->assertNotFound();
-        $as->post("/painel/sessoes/{$this->sessionB->id}/cancelar")->assertNotFound();
-        $as->get("/painel/cupons/{$this->couponB->id}/editar")->assertNotFound();
-        $as->delete("/painel/cupons/{$this->couponB->id}")->assertNotFound();
-        $as->post("/painel/pedidos/{$this->orderB->id}/reembolso")->assertNotFound();
-        $as->get("/painel/fotos/{$eventB}")->assertNotFound();
-        $as->put("/painel/equipe/{$this->staffB->id}", ['name' => 'x', 'role' => 'staff'])->assertNotFound();
-        $as->delete("/painel/equipe/{$this->staffB->id}")->assertNotFound();
+        $as->get("/organizadores/eventos/{$eventB}/editar")->assertNotFound();
+        $as->put("/organizadores/eventos/{$eventB}", [])->assertNotFound();
+        $as->delete("/organizadores/eventos/{$eventB}")->assertNotFound();
+        $as->get("/organizadores/locais/{$venueB}/editar")->assertNotFound();
+        $as->delete("/organizadores/locais/{$venueB}")->assertNotFound();
+        $as->get("/organizadores/sessoes/{$this->sessionB->id}/assentos")->assertNotFound();
+        $as->get("/organizadores/sessoes/{$this->sessionB->id}/lotes")->assertNotFound();
+        $as->post("/organizadores/sessoes/{$this->sessionB->id}/cancelar")->assertNotFound();
+        $as->get("/organizadores/cupons/{$this->couponB->id}/editar")->assertNotFound();
+        $as->delete("/organizadores/cupons/{$this->couponB->id}")->assertNotFound();
+        $as->post("/organizadores/pedidos/{$this->orderB->id}/reembolso")->assertNotFound();
+        $as->get("/organizadores/fotos/{$eventB}")->assertNotFound();
+        $as->put("/organizadores/equipe/{$this->staffB->id}", ['name' => 'x', 'role' => 'staff'])->assertNotFound();
+        $as->delete("/organizadores/equipe/{$this->staffB->id}")->assertNotFound();
 
         $this->assertSame(Order::STATUS_PAID, $this->orderB->fresh()?->status);
         $this->assertNotNull(PanelUser::find($this->staffB->id));
@@ -135,7 +135,7 @@ class MultiTenantIsolationTest extends TestCase
 
     public function test_export_does_not_include_other_organization(): void
     {
-        $csv = (string) $this->actingAs($this->orgA, 'painel')->get('/painel/pedidos/export')->assertOk()->streamedContent();
+        $csv = (string) $this->actingAs($this->orgA, 'painel')->get('/organizadores/pedidos/export')->assertOk()->streamedContent();
 
         $this->assertStringNotContainsString($this->orderB->reference, $csv);
         $this->assertStringNotContainsString($this->orderB->user->email, $csv);
@@ -145,14 +145,14 @@ class MultiTenantIsolationTest extends TestCase
     {
         $as = $this->actingAs($this->orgA, 'painel');
 
-        $as->post('/painel/eventos', [
+        $as->post('/organizadores/eventos', [
             'venue_id' => $this->sessionB->event->venue_id,
             'title' => 'Invasor', 'kicker' => 'x', 'description' => 'x', 'status' => 'draft',
             'banner_from' => '#000000', 'banner_to' => '#000000', 'sector_name' => 'Plateia', 'price' => 10,
             'sessions' => [['starts_at' => now()->addMonth()->toDateTimeString()]],
         ])->assertSessionHasErrors('venue_id');
 
-        $as->post('/painel/cupons', [
+        $as->post('/organizadores/cupons', [
             'code' => 'INVASOR', 'type' => 'percent', 'value' => 10, 'event_id' => $this->sessionB->event_id,
         ])->assertSessionHasErrors('event_id');
 
@@ -161,7 +161,7 @@ class MultiTenantIsolationTest extends TestCase
 
     public function test_same_coupon_code_in_two_organizations_only_applies_to_own_events(): void
     {
-        $this->actingAs($this->orgA, 'painel')->post('/painel/cupons', [
+        $this->actingAs($this->orgA, 'painel')->post('/organizadores/cupons', [
             'code' => 'SEGREDOB', 'type' => 'percent', 'value' => 50, 'active' => true,
         ])->assertSessionHasNoErrors();
 
@@ -201,7 +201,7 @@ class MultiTenantIsolationTest extends TestCase
 
     public function test_context_is_cleared_after_the_request(): void
     {
-        $this->actingAs($this->orgA, 'painel')->get('/painel/eventos')->assertOk();
+        $this->actingAs($this->orgA, 'painel')->get('/organizadores/eventos')->assertOk();
 
         $this->assertNull(CurrentOrganization::id());
         $this->assertSame(2, Event::count());

@@ -268,7 +268,7 @@ export default function AdminSeats({
             <Head title={`Assentos · ${event.title}`} />
             <div className="px-4 py-6 sm:px-8 sm:py-8">
                 <Link
-                    href="/painel/pedidos"
+                    href="/organizadores/pedidos"
                     className="-ml-1 inline-flex min-h-9 items-center gap-1 font-body text-sm text-muted-foreground hover:text-foreground"
                 >
                     <Icon name="chevron-left" size={16} /> Painel

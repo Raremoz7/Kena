@@ -21,7 +21,7 @@ class MultiTenantSettingsTest extends TestCase
         Setting::put('mail_host', 'smtp.plataforma.test');
         $organizer = PanelUser::factory()->forOrganization()->create();
 
-        $this->actingAs($organizer, 'painel')->get('/painel/config')
+        $this->actingAs($organizer, 'painel')->get('/organizadores/config')
             ->assertInertia(fn (Assert $page) => $page
                 ->where('scope', 'organization')
                 ->where('mail.host', '')
@@ -33,7 +33,7 @@ class MultiTenantSettingsTest extends TestCase
         $b = Organization::create(['name' => 'Teatro B', 'slug' => 'teatro-b']);
         $organizer = PanelUser::factory()->forOrganization($b)->create();
 
-        $this->actingAs($organizer, 'painel')->post('/painel/config', [
+        $this->actingAs($organizer, 'painel')->post('/organizadores/config', [
             'organization_name' => 'Teatro B Produções',
             'mp_statement_descriptor' => 'TEATRO B',
             'mp_pix_expiration' => 15,
@@ -58,8 +58,8 @@ class MultiTenantSettingsTest extends TestCase
     {
         $as = $this->actingAs(PanelUser::factory()->create(), 'painel');
 
-        $as->get('/admin/config')->assertRedirect('/admin/login');
-        $as->post('/admin/config', ['mail_host' => 'x'])->assertRedirect('/admin/login');
+        $as->get('/admin/config')->assertRedirect('/alkio/login');
+        $as->post('/admin/config', ['mail_host' => 'x'])->assertRedirect('/alkio/login');
         $as->postJson('/admin/config/testar-email')->assertUnauthorized();
         $this->assertNull(Setting::get('mail_host'));
     }

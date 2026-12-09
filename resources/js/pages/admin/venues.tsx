@@ -37,7 +37,7 @@ export default function AdminVenues({
                     description="Teatros e espaços — nome, endereço e mapa de assentos."
                     primary={{
                         label: 'Novo local',
-                        href: '/painel/locais/novo',
+                        href: '/organizadores/locais/novo',
                     }}
                 />
 
@@ -45,7 +45,7 @@ export default function AdminVenues({
                     {venues.data.map((v) => (
                         <MobileListItem
                             key={v.id}
-                            href={`/painel/locais/${v.id}/editar`}
+                            href={`/organizadores/locais/${v.id}/editar`}
                             title={v.name}
                             subtitle={`${v.city} · ${v.state}`}
                             meta={
@@ -119,7 +119,7 @@ export default function AdminVenues({
                                                 variant="ghost"
                                             >
                                                 <Link
-                                                    href={`/painel/locais/${v.id}/editar`}
+                                                    href={`/organizadores/locais/${v.id}/editar`}
                                                 >
                                                     <Icon
                                                         name="eye"
@@ -167,7 +167,7 @@ export default function AdminVenues({
                 confirmLabel="Excluir"
                 onConfirm={() => {
                     if (removing && removing.events === 0) {
-                        router.delete(`/painel/locais/${removing.id}`, {
+                        router.delete(`/organizadores/locais/${removing.id}`, {
                             preserveScroll: true,
                         });
                     }

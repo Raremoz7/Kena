@@ -27,7 +27,7 @@ class PainelTest extends TestCase
         $response->assertOk();
     }
 
-    /** Conta de comprador nao existe no guard do painel: vai para /painel/login. */
+    /** Conta de comprador nao existe no guard do painel: vai para /organizadores/login. */
     public function test_buyers_cannot_visit_the_painel()
     {
         $this->actingAs(User::factory()->create());

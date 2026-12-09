@@ -130,7 +130,7 @@ export default function AdminPhotos({ events }: { events: EventRow[] }) {
                                         <>
                                             <Button asChild size="sm">
                                                 <Link
-                                                    href={`/painel/fotos/${row.id}/galeria`}
+                                                    href={`/organizadores/fotos/${row.id}/galeria`}
                                                 >
                                                     <Icon
                                                         name="image"
@@ -145,7 +145,7 @@ export default function AdminPhotos({ events }: { events: EventRow[] }) {
                                                 variant="secondary"
                                             >
                                                 <Link
-                                                    href={`/painel/fotos/${row.id}/pessoas`}
+                                                    href={`/organizadores/fotos/${row.id}/pessoas`}
                                                 >
                                                     <Icon
                                                         name="users"
@@ -160,7 +160,7 @@ export default function AdminPhotos({ events }: { events: EventRow[] }) {
                                                 variant="secondary"
                                             >
                                                 <Link
-                                                    href={`/painel/fotos/${row.id}`}
+                                                    href={`/organizadores/fotos/${row.id}`}
                                                 >
                                                     <Icon
                                                         name="settings"
@@ -173,7 +173,7 @@ export default function AdminPhotos({ events }: { events: EventRow[] }) {
                                     ) : (
                                         <Button asChild size="sm">
                                             <Link
-                                                href={`/painel/fotos/${row.id}`}
+                                                href={`/organizadores/fotos/${row.id}`}
                                             >
                                                 <Icon name="plus" size={15} />
                                                 Criar galeria

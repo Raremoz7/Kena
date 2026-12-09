@@ -39,6 +39,9 @@ jobs:
             echo ">>> Instalando dependencias PHP (composer)..."
             composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
 
+            echo ">>> Publicando os assets do Alkio (/alkio)..."
+            php artisan vendor:publish --tag=alkio-assets --force
+
             echo ">>> Limpando caches Laravel..."
             php artisan optimize:clear
 

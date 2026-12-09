@@ -14,11 +14,12 @@ use App\Services\OrderService;
 use App\Services\SeatReservationService;
 use App\Support\CurrentOrganization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Kena\Concerns\MakesKenaData;
 use Tests\TestCase;
 
-/** Área do super admin (/admin): conta própria, visão de todos, "entrar como". */
+/** Superadmin no Alkio (/alkio): conta própria, visão de todos, "entrar como". */
 class SuperAdminTest extends TestCase
 {
     use MakesKenaData;
@@ -57,60 +58,81 @@ class SuperAdminTest extends TestCase
         return $order;
     }
 
+    /** GET de uma página do Kena no Alkio. */
+    private function page(string $key, string $query = ''): TestResponse
+    {
+        return $this->getJson("/alkio/api/pages/{$key}".($query !== '' ? "?{$query}" : ''));
+    }
+
+    /** @param  array<string, mixed>  $values */
+    private function action(string $key, string $action, int|string|null $record, array $values = []): TestResponse
+    {
+        return $this->postJson("/alkio/api/pages/{$key}/actions/{$action}", ['record' => $record, 'values' => $values]);
+    }
+
     public function test_login_is_separate_from_the_panel(): void
     {
-        $this->get('/admin')->assertRedirect('/admin/login');
+        $this->get('/alkio')->assertRedirect('/alkio/login');
+        $this->get('/alkio/login')->assertOk();
+        $this->get('/admin')->assertRedirect('/alkio');
 
-        // Conta do painel não entra no /admin, nem com e-mail e senha.
+        // Conta do painel não entra no Alkio.
         PanelUser::factory()->create(['email' => 'org@x.test']);
-        $this->post('/admin/login', ['email' => 'org@x.test', 'password' => 'password'])->assertSessionHasErrors('email');
-        $this->actingAs(PanelUser::factory()->create(), 'painel')->get('/admin/organizacoes')->assertRedirect('/admin/login');
+        $this->post('/alkio/login', ['email' => 'org@x.test', 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->actingAs(PanelUser::factory()->create(), 'painel')->getJson('/alkio/api/pages/organizacoes')->assertUnauthorized();
 
-        $this->post('/admin/login', ['email' => 'somo@somo.test', 'password' => 'password'])->assertRedirectContains('/admin');
+        $this->post('/alkio/login', ['email' => 'somo@somo.test', 'password' => 'password'])->assertRedirect('/alkio');
         $this->assertAuthenticatedAs($this->admin, 'admin');
+    }
+
+    public function test_menu_lists_the_kena_pages(): void
+    {
+        $keys = collect($this->actingAs($this->admin, 'admin')->getJson('/alkio/api/pages')->assertOk()->json('pages'))->pluck('key')->all();
+
+        $this->assertSame(['visao-geral', 'organizacoes', 'eventos', 'pedidos', 'registro', 'plataforma'], $keys);
     }
 
     public function test_super_admin_sees_every_organization_event_and_order(): void
     {
-        $as = $this->actingAs($this->admin, 'admin');
+        $this->actingAs($this->admin, 'admin');
 
-        $as->get('/admin/organizacoes')->assertInertia(fn (Assert $p) => $p->component('super/organizations')->has('organizations', 2));
-        $as->get('/admin/eventos')->assertInertia(fn (Assert $p) => $p->component('super/events')->where('events.meta.total', 2));
-        $as->get('/admin/pedidos')->assertInertia(fn (Assert $p) => $p->component('super/orders')->where('orders.meta.total', 2));
-        $as->get('/admin/pedidos?q='.$this->orderB->reference)->assertInertia(fn (Assert $p) => $p
-            ->where('orders.meta.total', 1)
-            ->where('orders.data.0.organization', 'Teatro B'));
-        $as->get('/admin/pedidos?organizacao='.$this->b->id)->assertInertia(fn (Assert $p) => $p->where('orders.meta.total', 1));
-        $as->get('/admin/eventos?q=Teatro B')->assertInertia(fn (Assert $p) => $p->where('events.data.0.title', 'Espetaculo do B'));
+        $this->page('organizacoes')->assertOk()->assertJsonCount(2, 'content.blocks.0.rows');
+        $this->page('eventos')->assertJsonPath('content.blocks.0.pagination.total', 2);
+        $this->page('pedidos')->assertJsonPath('content.blocks.0.pagination.total', 2);
+        $this->page('pedidos', 'q='.$this->orderB->reference)
+            ->assertJsonPath('content.blocks.0.pagination.total', 1)
+            ->assertJsonPath('content.blocks.0.rows.0.organization.label', 'Teatro B');
+        $this->page('pedidos', 'organizacao='.$this->b->id)->assertJsonPath('content.blocks.0.pagination.total', 1);
+        $this->page('eventos', 'q=Teatro B')->assertJsonPath('content.blocks.0.rows.0.title.label', 'Espetaculo do B');
+        $this->page('organizacoes', 'record='.$this->b->id)->assertOk()->assertJsonPath('content.title', 'Teatro B');
+        $this->page('organizacoes', 'record=999999')->assertNotFound();
     }
 
     public function test_financial_dashboard_sums_every_organization(): void
     {
         $orders = Order::query()->where('status', Order::STATUS_PAID)->get();
 
-        $this->actingAs($this->admin, 'admin')->get('/admin?periodo=30d')
-            ->assertInertia(fn (Assert $p) => $p
-                ->component('super/dashboard')
-                ->where('kpis.orders', 2)
-                ->where('kpis.gross', fn ($v): bool => (float) $v === round($orders->sum('total_cents') / 100, 2))
-                ->where('kpis.fees', fn ($v): bool => (float) $v === round($orders->sum('fee_cents') / 100, 2))
-                ->has('byOrganization', 2)
-                ->has('months', 12));
+        $res = $this->actingAs($this->admin, 'admin')->page('visao-geral', 'periodo=30d')->assertOk();
+
+        $stats = $res->json('content.blocks.0.items');
+        $this->assertSame(round($orders->sum('total_cents') / 100, 2), (float) $stats[0]['value']);
+        $this->assertSame(round($orders->sum('fee_cents') / 100, 2), (float) $stats[1]['value']);
+        $this->assertCount(12, $res->json('content.blocks.1.blocks.0.0.items'));
+        $this->assertCount(2, $res->json('content.blocks.1.blocks.1.0.rows'));
     }
 
     public function test_suspend_reactivate_and_fee_are_audited(): void
     {
-        $as = $this->actingAs($this->admin, 'admin');
-        config(['kena.service_fee_percent' => 6]);
+        $this->actingAs($this->admin, 'admin');
 
-        $as->post("/admin/organizacoes/{$this->b->id}/suspender", [])->assertSessionHasErrors('reason');
-        $as->post("/admin/organizacoes/{$this->b->id}/suspender", ['reason' => 'Denúncia']);
+        $this->action('organizacoes', 'suspend', $this->b->id)->assertStatus(422)->assertJsonValidationErrors('reason');
+        $this->action('organizacoes', 'suspend', $this->b->id, ['reason' => 'Denúncia'])->assertOk();
         $this->assertTrue($this->b->fresh()?->isSuspended());
-        $as->post("/admin/organizacoes/{$this->b->id}/reativar");
+        $this->action('organizacoes', 'reactivate', $this->b->id)->assertOk();
         $this->assertFalse($this->b->fresh()?->isSuspended());
-        $as->put("/admin/organizacoes/{$this->b->id}/taxa", ['fee_percent' => 4.5]);
+        $this->action('organizacoes', 'fees', $this->b->id, ['fee_percent' => 4.5])->assertOk();
         $this->assertSame(4.5, $this->b->fresh()?->serviceFeePercent());
-        $as->put("/admin/organizacoes/{$this->b->id}/taxa", ['fee_percent' => 50])->assertSessionHasErrors('fee_percent');
+        $this->action('organizacoes', 'fees', $this->b->id, ['fee_percent' => 50])->assertStatus(422)->assertJsonValidationErrors('fee_percent');
 
         $this->assertSame(
             ['organization.suspend', 'organization.reactivate', 'organization.fee'],
@@ -121,20 +143,20 @@ class SuperAdminTest extends TestCase
     public function test_impersonation_opens_the_organizer_panel_and_is_logged(): void
     {
         $this->actingAs($this->admin, 'admin')
-            ->post("/admin/organizacoes/{$this->b->id}/entrar")
-            ->assertRedirect('/painel');
+            ->action('organizacoes', 'impersonate', $this->b->id)
+            ->assertOk()
+            ->assertJsonPath('redirect', route('painel'));
 
         $this->assertAuthenticatedAs($this->ownerB, 'painel');
 
-        // No painel: só os dados do B, com o aviso fixo.
-        $this->get('/painel/eventos')
+        $this->get('/organizadores/eventos')
             ->assertSee('Espetaculo do B')
             ->assertInertia(fn (Assert $p) => $p
                 ->where('impersonation.organizationName', 'Teatro B')
                 ->where('impersonation.adminName', 'Somo')
                 ->has('events.data', 1));
 
-        $this->post('/painel/sair-do-modo-admin')->assertRedirect('/admin/organizacoes');
+        $this->post('/organizadores/sair-do-modo-admin')->assertRedirect('/alkio/x/organizacoes');
         $this->assertGuest('painel');
         $this->assertAuthenticatedAs($this->admin, 'admin');
 
@@ -146,27 +168,34 @@ class SuperAdminTest extends TestCase
 
     public function test_organizer_cannot_fake_an_exit_or_impersonate(): void
     {
-        $this->actingAs($this->ownerB, 'painel')->post('/painel/sair-do-modo-admin')->assertNotFound();
-        $this->actingAs($this->ownerB, 'painel')->post("/admin/organizacoes/{$this->b->id}/entrar")->assertRedirect('/admin/login');
+        $this->actingAs($this->ownerB, 'painel')->post('/organizadores/sair-do-modo-admin')->assertNotFound();
+        $this->actingAs($this->ownerB, 'painel')->action('organizacoes', 'impersonate', $this->b->id)->assertUnauthorized();
         $this->assertSame(0, PlatformAuditLog::count());
     }
 
     public function test_admin_logout_also_ends_impersonation(): void
     {
-        $this->actingAs($this->admin, 'admin')->post("/admin/organizacoes/{$this->b->id}/entrar");
+        $this->actingAs($this->admin, 'admin')->action('organizacoes', 'impersonate', $this->b->id)->assertOk();
 
-        $this->post('/admin/logout')->assertRedirect('/admin/login');
+        $this->post('/alkio/logout')->assertRedirect('/alkio/login');
         $this->assertGuest('admin');
         $this->assertGuest('painel');
     }
 
     public function test_organization_without_organizer_cannot_be_impersonated(): void
     {
-        $empty = Organization::create(['name' => 'Vazia', 'slug' => 'vazia']);
+        $empty = Organization::create(['name' => 'Sem dono', 'slug' => 'sem-dono']);
 
-        $this->actingAs($this->admin, 'admin')->post("/admin/organizacoes/{$empty->id}/entrar")
-            ->assertSessionHas('error');
+        $this->actingAs($this->admin, 'admin')->action('organizacoes', 'impersonate', $empty->id)
+            ->assertStatus(422);
         $this->assertGuest('painel');
+    }
+
+    public function test_old_addresses_redirect(): void
+    {
+        $this->get('/admin/organizacoes')->assertRedirect('/alkio');
+        $this->get('/painel/eventos?pagina=2')->assertRedirect('/organizadores/eventos?pagina=2');
+        $this->get('/painel')->assertRedirect('/organizadores');
     }
 
     public function test_command_creates_and_removes_super_admin(): void
@@ -182,7 +211,7 @@ class SuperAdminTest extends TestCase
 
     public function test_panel_no_longer_has_platform_pages(): void
     {
-        $this->actingAs(PanelUser::factory()->create(), 'painel')->get('/painel/plataforma')->assertNotFound();
+        $this->actingAs(PanelUser::factory()->create(), 'painel')->get('/organizadores/plataforma')->assertNotFound();
         $this->assertSame(2, Event::count());
     }
 }

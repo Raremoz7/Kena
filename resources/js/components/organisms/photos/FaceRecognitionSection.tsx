@@ -182,7 +182,7 @@ export function FaceRecognitionSection({
 
     function recognize() {
         router.post(
-            `/painel/fotos/${eventId}/reconhecer-rostos`,
+            `/organizadores/fotos/${eventId}/reconhecer-rostos`,
             {},
             {
                 preserveScroll: true,
@@ -294,7 +294,7 @@ export function FaceRecognitionSection({
                                 conferir.
                             </p>
                             <Link
-                                href={`/painel/fotos/${eventId}/pessoas`}
+                                href={`/organizadores/fotos/${eventId}/pessoas`}
                                 className={cn(
                                     'inline-flex items-center gap-1 font-body text-sm text-accent-text hover:underline',
                                 )}
