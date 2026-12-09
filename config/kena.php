@@ -71,6 +71,31 @@ return [
     ],
 
     /**
+     * Asaas: pagamentos dos organizadores (cada um tem uma subconta e o Kena
+     * fica com a taxa por split). DESLIGADO por padrão. A chave da conta-pai
+     * nunca vai para o navegador nem para o git. Sandbox e produção têm chaves
+     * separadas (ASAAS_SANDBOX_API_KEY e ASAAS_API_KEY).
+     */
+    'asaas' => [
+        'enabled' => (bool) env('KENA_ASAAS_ENABLED', false),
+        // sandbox | production
+        'environment' => env('ASAAS_ENV', 'sandbox'),
+        'api_key' => env('ASAAS_ENV', 'sandbox') === 'production' ? env('ASAAS_API_KEY') : env('ASAAS_SANDBOX_API_KEY'),
+        'base_url' => env('ASAAS_ENV', 'sandbox') === 'production' ? 'https://api.asaas.com' : 'https://api-sandbox.asaas.com',
+        // Vazio = /webhooks/asaas deste servidor.
+        'webhook_url' => env('ASAAS_WEBHOOK_URL'),
+        // E-mail que o Asaas avisa se a fila do webhook parar.
+        'webhook_alert_email' => env('ASAAS_WEBHOOK_ALERT_EMAIL', env('MAIL_FROM_ADDRESS')),
+        // Aparência da página de pagamento (fatura) de toda subconta nova. O Asaas aprova antes de publicar.
+        'brand' => [
+            'logo' => env('ASAAS_BRAND_LOGO', public_path('apple-touch-icon.png')),
+            'logo_background' => env('ASAAS_BRAND_LOGO_BACKGROUND', '#f9f6f2'),
+            'info_background' => env('ASAAS_BRAND_INFO_BACKGROUND', '#ac2f3b'),
+            'font_color' => env('ASAAS_BRAND_FONT_COLOR', '#ffffff'),
+        ],
+    ],
+
+    /**
      * Fotos do espetáculo. Prévias, miniaturas e rostos ficam em disco privado
      * (só saem para quem tem acesso à galeria). Os originais em alta ficam fora
      * da pasta pública: o download passa pelo servidor, que confere a compra.
