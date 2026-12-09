@@ -12,12 +12,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/Somo-tec/Alkio-standalone",
-                "reference": "0fc1718c0dc66ecc333eb95fdd9dadf2e78c83cb"
+                "reference": "7726a3a86f865ff5464b4a3296b3fc33c2a2dbca"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Somo-tec/Alkio-standalone/zipball/0fc1718c0dc66ecc333eb95fdd9dadf2e78c83cb",
-                "reference": "0fc1718c0dc66ecc333eb95fdd9dadf2e78c83cb",
+                "url": "https://api.github.com/repos/Somo-tec/Alkio-standalone/zipball/7726a3a86f865ff5464b4a3296b3fc33c2a2dbca",
+                "reference": "7726a3a86f865ff5464b4a3296b3fc33c2a2dbca",
                 "shasum": ""
             },
             "require": {
@@ -68,7 +68,7 @@
                 "laravel",
                 "seo"
             ],
-            "time": "2026-12-09T10:08:34+00:00"
+            "time": "2026-12-09T10:26:43+00:00"
         },
         {
             "name": "bacon/bacon-qr-code",
