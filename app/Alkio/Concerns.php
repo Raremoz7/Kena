@@ -54,7 +54,10 @@ final class Concerns
         'none' => 'neutral',
     ];
 
-    /** @return array{page: int, lastPage: int, total: int} */
+    /**
+     * @param  LengthAwarePaginator<int, mixed>  $paginator
+     * @return array{page: int, lastPage: int, total: int}
+     */
     public static function pagination(LengthAwarePaginator $paginator): array
     {
         return ['page' => $paginator->currentPage(), 'lastPage' => $paginator->lastPage(), 'total' => $paginator->total()];
@@ -69,9 +72,12 @@ final class Concerns
      */
     public static function paymentStatuses(): Collection
     {
-        return MercadoPagoAccount::query()->whereNull('disconnected_at')->get()
+        /** @var Collection<int, string> $statuses */
+        $statuses = MercadoPagoAccount::query()->whereNull('disconnected_at')->get()
             ->keyBy('organization_id')
             ->map(fn (MercadoPagoAccount $a): string => $a->isUsable() ? ($a->needsReconnect() ? 'expiring' : 'ok') : 'reconnect');
+
+        return $statuses;
     }
 
     /** @param  Collection<int, string>  $statuses */

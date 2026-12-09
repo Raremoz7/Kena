@@ -54,7 +54,7 @@ class AuditPage extends Page
 
         $rows = $logs->getCollection()->map(fn (PlatformAuditLog $log): array => [
             'id' => $log->id,
-            'when' => $log->created_at?->toIso8601String(),
+            'when' => $log->created_at->toIso8601String(),
             'admin' => $log->admin->name ?? '—',
             'organization' => $log->organization !== null
                 ? ['label' => $log->organization->name, 'href' => 'x/organizacoes?record='.$log->organization->id]

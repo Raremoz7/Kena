@@ -158,7 +158,7 @@ class OrganizationsPage extends Page
         $logs = PlatformAuditLog::query()->with('admin')->where('organization_id', $org->id)->latest('id')->limit(10)->get()
             ->map(fn (PlatformAuditLog $log): array => [
                 'id' => $log->id,
-                'when' => $log->created_at?->toIso8601String(),
+                'when' => $log->created_at->toIso8601String(),
                 'admin' => $log->admin->name ?? '—',
                 'action' => AuditPage::LABELS[$log->action] ?? $log->action,
             ])->all();
@@ -182,8 +182,8 @@ class OrganizationsPage extends Page
                 ]),
                 Ui::columns(
                     [Ui::details([
-                        Ui::item('Responsável', $owner?->name ?? '—'),
-                        Ui::item('E-mail', $owner?->email ?? '—'),
+                        Ui::item('Responsável', $owner->name ?? '—'),
+                        Ui::item('E-mail', $owner->email ?? '—'),
                         Ui::item('E-mail de contato', $org->contact_email ?? '—'),
                         Ui::item('Status', $org->status, 'badge', self::statusBadge()),
                         Ui::item('Pagamento', $payment, 'badge', ['tones' => Concerns::PAYMENT_TONES, 'labels' => Concerns::PAYMENT_LABELS]),
