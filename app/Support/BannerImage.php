@@ -21,7 +21,7 @@ class BannerImage
     private const DIR = 'banners';
 
     /** Larguras das miniaturas da vitrine (srcset). */
-    public const THUMB_WIDTHS = [480, 960];
+    public const THUMB_WIDTHS = [480, 720, 960];
 
     /**
      * Miniaturas WebP do banner, geradas sob demanda e guardadas em
@@ -80,7 +80,7 @@ class BannerImage
         }
 
         ob_start();
-        $ok = imagewebp($image, null, 72);
+        $ok = imagewebp($image, null, 70);
         $webp = (string) ob_get_clean();
 
         return $ok && $webp !== '' && Storage::disk('public')->put($thumb, $webp);
