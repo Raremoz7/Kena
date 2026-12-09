@@ -163,13 +163,13 @@ class OrganizationsPage extends Page
                 'action' => AuditPage::LABELS[$log->action] ?? $log->action,
             ])->all();
 
-        $row = ['id' => $org->id, 'active' => ! $org->isSuspended(), 'hasOwner' => $owner !== null];
+        $row = ['id' => $org->id, 'active' => ! $org->isSuspended(), 'hasOwner' => $owner !== null, 'canUseAsaas' => OrganizationAdmin::canUseAsaas($org)];
 
         return [
             'title' => $org->name,
             'description' => 'Cadastrada em '.($org->created_at?->format('d/m/Y') ?? '—').' · /o/'.$org->slug,
             'actions' => array_values(array_filter(
-                [...$this->rowActions(), $this->feesAction($org)],
+                [...$this->rowActions(), $this->feesAction($org), $this->asaasAction()],
                 fn (array $a): bool => (! isset($a['when']) || $row[$a['when']]) && (! isset($a['unless']) || ! $row[$a['unless']]),
             )),
             'blocks' => [
@@ -187,6 +187,7 @@ class OrganizationsPage extends Page
                         Ui::item('E-mail de contato', $org->contact_email ?? '—'),
                         Ui::item('Status', $org->status, 'badge', self::statusBadge()),
                         Ui::item('Pagamento', $payment, 'badge', ['tones' => Concerns::PAYMENT_TONES, 'labels' => Concerns::PAYMENT_LABELS]),
+                        Ui::item('Vende por', $org->payment_provider === Organization::PROVIDER_ASAAS ? 'Asaas' : 'Mercado Pago'),
                         Ui::item('Página pública', ['label' => '/o/'.$org->slug, 'href' => route('organizers.show', $org->slug)], 'link'),
                     ], 'Conta')],
                     [Ui::table(
@@ -253,6 +254,7 @@ class OrganizationsPage extends Page
         return match ($action) {
             'suspend' => tap(Ui::result("Vendas de {$org->name} suspensas."), fn () => OrganizationAdmin::suspend($org, $values, $admin)),
             'reactivate' => tap(Ui::result("{$org->name} voltou a vender."), fn () => OrganizationAdmin::reactivate($org, $admin)),
+            'use-asaas' => tap(Ui::result("{$org->name} passou a vender pelo Asaas."), fn () => OrganizationAdmin::useAsaas($org, $admin)),
             'fees' => tap(Ui::result("Taxas de {$org->name} atualizadas."), fn () => OrganizationAdmin::setFees($org, $values, $admin)),
             'impersonate' => $this->impersonate($org),
             default => throw new NotFoundHttpException,
@@ -261,8 +263,9 @@ class OrganizationsPage extends Page
 
     public function actionAbility(string $action): string
     {
-        // Entrar como organizador age em nome de outra pessoa: só admin.
-        return $action === 'impersonate' ? 'admin' : 'editor';
+        // Entrar como organizador age em nome de outra pessoa e trocar o provedor
+        // muda para onde vai o dinheiro das vendas: só admin.
+        return in_array($action, ['impersonate', 'use-asaas'], true) ? 'admin' : 'editor';
     }
 
     /** @return array<string, mixed> */
@@ -297,6 +300,21 @@ class OrganizationsPage extends Page
                 ]),
             ],
             'submit' => 'Salvar taxas',
+        ]);
+    }
+
+    /**
+     * Só no detalhe e só quando a subconta do Asaas foi aprovada (campo `canUseAsaas`).
+     *
+     * @return array<string, mixed>
+     */
+    private function asaasAction(): array
+    {
+        return Ui::action('use-asaas', 'Vender pelo Asaas', [
+            'variant' => 'primary',
+            'when' => 'canUseAsaas',
+            'confirm' => 'As próximas vendas desta organização (Pix e cartão) passam a cair na subconta do Asaas, com a taxa da Kena por split. Pagamentos que já existem continuam no provedor em que foram feitos. A troca fica no registro.',
+            'submit' => 'Trocar para o Asaas',
         ]);
     }
 
