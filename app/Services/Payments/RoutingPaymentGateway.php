@@ -51,7 +51,12 @@ class RoutingPaymentGateway implements PaymentGateway
     /** Provedor da organização dona do pedido. */
     public static function providerForOrder(Order $order): string
     {
-        $provider = Organization::query()->whereKey($order->organization_id)->value('payment_provider');
+        return self::providerForOrganization((int) $order->organization_id);
+    }
+
+    public static function providerForOrganization(?int $organizationId): string
+    {
+        $provider = $organizationId === null ? null : Organization::query()->whereKey($organizationId)->value('payment_provider');
 
         return is_string($provider) && $provider !== '' ? $provider : Organization::PROVIDER_MERCADOPAGO;
     }

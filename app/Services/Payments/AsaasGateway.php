@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 /**
  * Adapter do Asaas. A cobrança nasce na SUBCONTA do organizador (a venda cai na
  * conta dele) e a taxa de serviço do pedido vai para a conta-pai da Somo por
- * split de valor fixo. Pix hoje; cartão entra no passo seguinte.
+ * split de valor fixo. Pix dentro do Kena; cartão pela fatura hospedada do Asaas.
  */
 class AsaasGateway implements PaymentGateway
 {
@@ -26,7 +26,72 @@ class AsaasGateway implements PaymentGateway
         string $payerEmail,
         ?string $payerDoc,
     ): PaymentResult {
-        throw new PaymentException('O pagamento com cartão ainda não está disponível para este organizador. Use o Pix.');
+        // Sem dado de cartão no nosso servidor: o comprador paga na fatura segura do
+        // Asaas (com logo e cores do Kena) e volta para o checkout.
+        $account = $this->saleAccount($order);
+        $client = AsaasClient::forAccount($account);
+
+        try {
+            $body = $this->chargeBody($client, $order, $payerEmail, $payerDoc, 'CREDIT_CARD');
+            $body['dueDate'] = now()->format('Y-m-d');
+            $body['callback'] = [
+                'successUrl' => $this->returnUrl($order),
+                'autoRedirect' => true,
+            ];
+
+            $payment = $client->post('/v3/payments', $body);
+        } catch (PaymentException $e) {
+            Log::warning('Asaas: falha ao criar a cobrança do cartão.', ['pedido' => $order->id, 'erro' => $e->getMessage()]);
+
+            throw new PaymentException('Não foi possível abrir o pagamento com cartão agora. Tente de novo ou use o Pix.');
+        }
+
+        $invoiceUrl = $payment['invoiceUrl'] ?? null;
+        if (! is_string($invoiceUrl) || $invoiceUrl === '') {
+            throw new PaymentException('Não foi possível abrir o pagamento com cartão agora. Tente de novo ou use o Pix.');
+        }
+
+        return new PaymentResult(
+            gatewayPaymentId: (string) ($payment['id'] ?? ''),
+            status: PaymentResult::STATUS_PENDING,
+            method: 'card',
+            raw: $payment,
+        );
+    }
+
+    /** Para onde o Asaas devolve o comprador depois de pagar na fatura. */
+    private function returnUrl(Order $order): string
+    {
+        if ($order->isPhotos()) {
+            return route('photos.checkout', ['reference' => $order->reference]);
+        }
+
+        return route('checkout', ['reservation' => $order->reservation_id]);
+    }
+
+    /**
+     * Corpo comum da cobrança: cliente, valor, referência e a taxa da plataforma por split.
+     *
+     * @return array<string, mixed>
+     */
+    private function chargeBody(AsaasClient $client, Order $order, string $payerEmail, ?string $payerDoc, string $billingType): array
+    {
+        $body = [
+            'customer' => $this->customerId($client, $order, $payerEmail, $payerDoc),
+            'billingType' => $billingType,
+            'value' => round($order->total_cents / 100, 2),
+            'dueDate' => now()->addDay()->format('Y-m-d'),
+            'description' => 'Kena · '.$order->reference,
+            'externalReference' => $order->reference,
+        ];
+        if ($order->fee_cents > 0) {
+            $body['split'] = [[
+                'walletId' => $this->platformWalletId(),
+                'fixedValue' => round($order->fee_cents / 100, 2),
+            ]];
+        }
+
+        return $body;
     }
 
     public function createPix(Order $order, string $payerEmail, ?string $payerDoc): PaymentResult
@@ -35,23 +100,8 @@ class AsaasGateway implements PaymentGateway
         $client = AsaasClient::forAccount($account);
 
         try {
-            $customerId = $this->customerId($client, $order, $payerEmail, $payerDoc);
-
-            $body = [
-                'customer' => $customerId,
-                'billingType' => 'PIX',
-                'value' => round($order->total_cents / 100, 2),
-                // O Pix vale pelo prazo do Kena (a reserva): a cobrança é apagada ao expirar.
-                'dueDate' => now()->addDay()->format('Y-m-d'),
-                'description' => 'Kena · '.$order->reference,
-                'externalReference' => $order->reference,
-            ];
-            if ($order->fee_cents > 0) {
-                $body['split'] = [[
-                    'walletId' => $this->platformWalletId(),
-                    'fixedValue' => round($order->fee_cents / 100, 2),
-                ]];
-            }
+            // O Pix vale pelo prazo do Kena (a reserva): a cobrança é apagada ao expirar.
+            $body = $this->chargeBody($client, $order, $payerEmail, $payerDoc, 'PIX');
 
             $payment = $client->post('/v3/payments', $body);
             $id = (string) ($payment['id'] ?? '');

@@ -59,6 +59,8 @@ interface PaymentBrickProps {
     pixDocument: string;
     onPixDocumentChange: (value: string) => void;
     pixError?: string;
+    /** Organizador no Asaas: o cartão é pago na fatura segura do Asaas, sem campos aqui. */
+    hostedCard?: boolean;
 }
 
 const METHODS: {
@@ -85,9 +87,11 @@ const METHODS: {
 export function PaymentMethodPicker({
     value,
     onChange,
+    hostedCard = false,
 }: {
     value: PaymentMethod;
     onChange: (method: PaymentMethod) => void;
+    hostedCard?: boolean;
 }) {
     return (
         <fieldset className="flex flex-col gap-3">
@@ -117,7 +121,9 @@ export function PaymentMethodPicker({
                             {m.label}
                         </span>
                         <span className="font-body text-xs text-muted-foreground">
-                            {m.hint}
+                            {m.value === 'card' && hostedCard
+                                ? 'Crédito ou débito, na página segura do Asaas.'
+                                : m.hint}
                         </span>
                     </span>
                 </label>
@@ -256,11 +262,48 @@ export function PaymentBrick({
     pixDocument,
     onPixDocumentChange,
     pixError,
+    hostedCard = false,
 }: PaymentBrickProps) {
     return (
         <div>
             {method === 'card' ? (
-                !configured ? (
+                hostedCard ? (
+                    <div className="flex flex-col gap-4">
+                        <div className="flex items-start gap-3 rounded-card border border-border bg-bg px-4 py-4 font-body text-sm text-foreground">
+                            <Icon
+                                name="credit-card"
+                                size={20}
+                                className="mt-0.5 shrink-0 text-muted-foreground"
+                            />
+                            <p>
+                                Você vai pagar na página segura do Asaas, em
+                                crédito ou débito, e volta para cá logo depois.
+                                Seus ingressos saem assim que o pagamento for
+                                aprovado.
+                            </p>
+                        </div>
+                        {needsDocument && (
+                            <FormField
+                                label="CPF do titular"
+                                htmlFor="cc-doc"
+                                error={errors?.document}
+                                helper="Exigido para pagamento com cartão."
+                            >
+                                <Input
+                                    id="cc-doc"
+                                    inputMode="numeric"
+                                    placeholder="000.000.000-00"
+                                    value={card.document}
+                                    onChange={(e) =>
+                                        onCardChange({
+                                            document: maskCpf(e.target.value),
+                                        })
+                                    }
+                                />
+                            </FormField>
+                        )}
+                    </div>
+                ) : !configured ? (
                     <p className="rounded-card border border-dashed border-border bg-bg px-5 py-6 text-center font-body text-sm text-muted-foreground">
                         A integração do Mercado Pago ainda não foi configurada.
                     </p>
@@ -383,7 +426,7 @@ export function PaymentBrick({
                         label="CPF de quem vai pagar"
                         htmlFor="pix-doc"
                         error={pixError}
-                        helper="Pode ser outra pessoa, não precisa ser o CPF da sua conta. Exigido pelo Mercado Pago."
+                        helper={`Pode ser outra pessoa, não precisa ser o CPF da sua conta. Exigido pelo ${hostedCard ? 'provedor de pagamento' : 'Mercado Pago'}.`}
                     >
                         <Input
                             id="pix-doc"
@@ -404,15 +447,15 @@ export function PaymentBrick({
 
             <p className="mt-4 flex items-start gap-1.5 font-body text-[11px] text-faint">
                 <Icon name="shield" size={14} className="mt-px text-success" />
-                Pagamento criptografado. Os dados do cartão são capturados em
-                campos seguros do Mercado Pago (iframes) e não passam pelo nosso
-                servidor.
+                {hostedCard
+                    ? 'Pagamento criptografado. Os dados do cartão são digitados na página segura do Asaas e nunca passam pelo nosso servidor.'
+                    : 'Pagamento criptografado. Os dados do cartão são capturados em campos seguros do Mercado Pago (iframes) e não passam pelo nosso servidor.'}
             </p>
 
             <p className="mt-2 text-center font-body text-[11px] text-faint">
                 Processado com segurança por{' '}
                 <span className="font-semibold text-muted-foreground">
-                    Mercado&nbsp;Pago
+                    {hostedCard ? 'Asaas' : 'Mercado\u00a0Pago'}
                 </span>
             </p>
         </div>

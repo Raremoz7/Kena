@@ -33,6 +33,8 @@ interface PayResponse {
     orderReference: string;
     redirect: string | null;
     pix: (PixData & { expiresAt?: string | null }) | null;
+    /** Cartão no Asaas: fatura segura para onde o comprador é levado. */
+    cardRedirect?: string | null;
     failureReason?: string | null;
     priceSummary?: PriceSummaryData;
 }
@@ -52,6 +54,8 @@ interface Props {
     payUrl: string;
     statusUrl: string;
     mpPublicKey: string | null;
+    /** Organizador no Asaas: o cartão é pago na fatura segura do Asaas. */
+    hostedCard: boolean;
     needsDocument: boolean;
     pendingPayment: PayResponse | null;
 }
@@ -65,6 +69,7 @@ export default function PhotoCheckoutPage({
     payUrl,
     statusUrl,
     mpPublicKey,
+    hostedCard,
     needsDocument,
     pendingPayment,
 }: Props) {
@@ -93,6 +98,9 @@ export default function PhotoCheckoutPage({
               }
             : null,
     );
+    const [cardUrl, setCardUrl] = useState<string | null>(
+        pendingPayment?.cardRedirect ?? null,
+    );
     const [cardErrors, setCardErrors] = useState<CardErrors>({});
     const [submitting, setSubmitting] = useState(false);
     const [awaitingPayment, setAwaitingPayment] = useState(resuming);
@@ -100,7 +108,10 @@ export default function PhotoCheckoutPage({
 
     const secureCard = useSecureCardFields(
         mpPublicKey,
-        step === 'details' && method === 'card' && !awaitingPayment,
+        step === 'details' &&
+            method === 'card' &&
+            !awaitingPayment &&
+            !hostedCard,
     );
 
     const installmentOptions = useMemo(
@@ -147,6 +158,18 @@ export default function PhotoCheckoutPage({
                     'O pagamento não foi aprovado. Tente outro meio.',
             );
             setSubmitting(false);
+
+            return;
+        }
+
+        if (res.cardRedirect) {
+            setCardUrl(res.cardRedirect);
+            setAwaitingPayment(true);
+            veludoToast.info(
+                'Abrindo o pagamento',
+                'Você vai para a página segura do Asaas e volta para cá depois de pagar.',
+            );
+            window.location.assign(res.cardRedirect);
 
             return;
         }
@@ -204,6 +227,29 @@ export default function PhotoCheckoutPage({
                     await api.post<PayResponse>(payUrl, {
                         method: 'pix',
                         document: pixDoc,
+                    }),
+                );
+
+                return;
+            }
+
+            if (hostedCard) {
+                const doc = card.document.replace(/\D/g, '');
+
+                if (needsDocument && !isValidCpf(doc)) {
+                    setCardErrors({
+                        document:
+                            doc === '' ? 'Informe o CPF.' : 'CPF inválido.',
+                    });
+                    setSubmitting(false);
+
+                    return;
+                }
+
+                handlePay(
+                    await api.post<PayResponse>(payUrl, {
+                        method: 'card',
+                        document: needsDocument ? doc : undefined,
                     }),
                 );
 
@@ -444,6 +490,7 @@ export default function PhotoCheckoutPage({
                                     <PaymentMethodPicker
                                         value={method}
                                         onChange={setMethod}
+                                        hostedCard={hostedCard}
                                     />
                                 </div>
                             )}
@@ -483,7 +530,20 @@ export default function PhotoCheckoutPage({
                                             setPixError(undefined);
                                         }}
                                         pixError={pixError}
+                                        hostedCard={hostedCard}
                                     />
+                                    {hostedCard &&
+                                        method === 'card' &&
+                                        awaitingPayment &&
+                                        cardUrl && (
+                                            <a
+                                                href={cardUrl}
+                                                className="mt-4 inline-block font-body text-sm text-foreground underline underline-offset-2"
+                                            >
+                                                Abrir a página de pagamento
+                                                novamente
+                                            </a>
+                                        )}
                                     {!busy && (
                                         <button
                                             type="button"

@@ -28,6 +28,9 @@ use Illuminate\Support\Facades\Mail;
 /** Orquestra pagamento: cria pedido, cobra no gateway e reconcilia status. */
 class PaymentService
 {
+    /** Prazo para pagar o cartão na fatura hospedada do Asaas antes de liberar os lugares. */
+    public const HOSTED_CARD_MINUTES = 30;
+
     public function __construct(
         private readonly PaymentGateway $gateway,
         private readonly OrderService $orders,
@@ -291,6 +294,12 @@ class PaymentService
             $this->extendHold($reservation, $result->pixExpiresAt);
         }
 
+        // Cartão na fatura do Asaas: o comprador sai do Kena para pagar, então a
+        // reserva ganha o prazo da fatura (HOSTED_CARD_MINUTES) para não vencer no meio.
+        if ($reservation !== null && $method === Payment::METHOD_CARD && $result->isPending() && $payment->gateway === 'asaas') {
+            $this->extendHold($reservation, now()->addMinutes(self::HOSTED_CARD_MINUTES));
+        }
+
         $this->sync($payment, $result);
 
         return $order->fresh() ?? $order;
@@ -327,8 +336,8 @@ class PaymentService
                 Mail::to($order->user->email)->queue(new OrderCancelledMail(
                     $order,
                     $order->isPhotos()
-                        ? 'O prazo de pagamento do Pix terminou. As fotos continuam na galeria: se ainda quiser, é só finalizar a compra de novo.'
-                        : 'O prazo de pagamento do Pix terminou e os assentos foram liberados. Se ainda quiser ir, faça uma nova compra.',
+                        ? 'O prazo de pagamento terminou. As fotos continuam na galeria: se ainda quiser, é só finalizar a compra de novo.'
+                        : 'O prazo de pagamento terminou e os assentos foram liberados. Se ainda quiser ir, faça uma nova compra.',
                 ));
             }
         }

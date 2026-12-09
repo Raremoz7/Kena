@@ -6,10 +6,12 @@ use App\Exceptions\CouponExhaustedException;
 use App\Exceptions\CourtesyRequiredException;
 use App\Exceptions\PaymentException;
 use App\Models\Order;
+use App\Models\Organization;
 use App\Models\Reservation;
 use App\Rules\ValidCpf;
 use App\Services\CouponService;
 use App\Services\Payments\PaymentResult;
+use App\Services\Payments\RoutingPaymentGateway;
 use App\Services\PaymentService;
 use App\Services\PricingService;
 use App\Services\SeatReservationService;
@@ -75,6 +77,8 @@ class CheckoutController extends Controller
             'releaseUrl' => route('reservations.release', $reservation),
             'extendUrl' => route('checkout.extend', $reservation),
             'mpPublicKey' => MercadoPagoSettings::publicKey($reservation->session->event->organization_id),
+            // Asaas: o cartão é pago na fatura segura do Asaas, sem campos de cartão aqui.
+            'hostedCard' => $this->hostedCard($reservation),
             'pendingPayment' => $pendingPayment,
             'appliedCoupon' => $appliedCoupon?->code,
             // Comprador sem CPF cadastrado precisa informar no checkout —
@@ -128,11 +132,13 @@ class CheckoutController extends Controller
             && ! $courtesyMissing
             && $this->pricing->quoteForReservation($reservation, $coupon)['total_cents'] > 0;
 
+        $hostedCard = $this->hostedCard($reservation);
+
         $data = $request->validate([
             // free: cupom/cortesia zerou o total — confirma sem etapa de pagamento.
             'method' => ['required', Rule::in(['card', 'pix', 'free'])],
             'coupon_code' => ['nullable', 'string', 'max:40'],
-            'token' => ['required_if:method,card', 'string'],
+            'token' => [$hostedCard ? 'nullable' : 'required_if:method,card', 'string'],
             'installments' => ['nullable', 'integer', 'min:1', 'max:12'],
             'payment_method_id' => ['nullable', 'string'],
             'document' => [$requiresCpf ? 'required' : 'nullable', 'string', new ValidCpf],
@@ -192,6 +198,12 @@ class CheckoutController extends Controller
             ];
         }
 
+        $cardRedirect = null;
+        if ($payment !== null && $payment->method === 'card' && $payment->gateway === 'asaas' && $order->status === Order::STATUS_PENDING) {
+            $url = is_array($payment->payload) ? ($payment->payload['invoiceUrl'] ?? null) : null;
+            $cardRedirect = is_string($url) && $url !== '' ? $url : null;
+        }
+
         // Motivo amigável da recusa (cartão) pro comprador saber o que corrigir.
         $failureReason = null;
         if ($order->status === Order::STATUS_FAILED && is_array($payment?->payload)) {
@@ -204,10 +216,20 @@ class CheckoutController extends Controller
             'orderReference' => $order->reference,
             'redirect' => $order->status === Order::STATUS_PAID ? route('tickets.index') : null,
             'pix' => $pix,
+            // Cartão no Asaas: link da fatura segura para onde o comprador é levado.
+            'cardRedirect' => $cardRedirect,
             'failureReason' => $failureReason,
             // Prazo REAL da reserva (o Pix estende o hold) — o countdown do front usa isso.
             'reservationExpiresAt' => $order->reservation?->expires_at?->toIso8601String(),
         ];
+    }
+
+    /** O organizador da reserva recebe pelo Asaas (cartão em fatura hospedada)? */
+    private function hostedCard(Reservation $reservation): bool
+    {
+        $reservation->loadMissing('session.event');
+
+        return RoutingPaymentGateway::providerForOrganization($reservation->session->event->organization_id) === Organization::PROVIDER_ASAAS;
     }
 
     private function ensureOwnerActive(Reservation $reservation): void
