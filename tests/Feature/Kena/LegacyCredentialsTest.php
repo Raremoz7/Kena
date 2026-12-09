@@ -116,6 +116,30 @@ class LegacyCredentialsTest extends TestCase
         $this->assertSame('52998224725', $buyerA->fresh()->cpf);
     }
 
+    public function test_principal_does_not_see_buyers_who_only_bought_from_another_organization(): void
+    {
+        $sessionA = $this->makeSession(1, 10000);
+        $sessionB = CurrentOrganization::run($this->b->id, fn (): EventSession => $this->makeSession(1, 10000));
+        $buyerA = User::factory()->create(['name' => 'Compradora A']);
+        $buyerB = User::factory()->create(['name' => 'Comprador So Do B', 'cpf' => '11144477735']);
+        User::factory()->create(['name' => 'Conta Sem Pedido']);
+        Order::withoutGlobalScopes()->forceCreate($this->orderRow($sessionA, $buyerA, Organization::DEFAULT_ID));
+        Order::withoutGlobalScopes()->forceCreate($this->orderRow($sessionB, $buyerB, $this->b->id));
+
+        $principal = PanelUser::factory()->create(['role' => PanelUser::ROLE_ORGANIZER, 'organization_id' => Organization::DEFAULT_ID]);
+
+        $this->actingAs($principal, 'painel')->get('/painel/compradores')
+            ->assertOk()
+            ->assertSee('Compradora A')
+            ->assertSee('Conta Sem Pedido')
+            ->assertDontSee('Comprador So Do B');
+
+        $this->actingAs($principal, 'painel')
+            ->delete("/painel/compradores/{$buyerB->id}/cpf")
+            ->assertNotFound();
+        $this->assertSame('11144477735', $buyerB->fresh()->cpf);
+    }
+
     /** @return array<string, mixed> */
     private function orderRow(EventSession $session, User $user, int $organizationId): array
     {
