@@ -8,6 +8,7 @@ use App\Models\SessionSeat;
 use App\Services\CourtesyReserveService;
 use App\Services\LotSnapshot;
 use App\Services\TicketLotService;
+use App\Support\BannerImage;
 use App\Support\Money;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
@@ -26,6 +27,7 @@ final class CatalogPresenter
     public static function listItem(Event $event): array
     {
         $session = $event->sessions->first();
+        $thumbs = BannerImage::thumbs($event->banner_image);
         $priceFrom = ($session ? self::lots()->snapshot($session)->currentPriceCents() : null)
             ?? $event->sectors->min('price_cents') ?? 0;
 
@@ -40,6 +42,8 @@ final class CatalogPresenter
             'dateLabel' => $session ? self::dateLabel($session->starts_at) : '',
             'timeLabel' => $session ? self::timeLabel($session->starts_at) : '',
             'bannerImage' => $event->banner_image,
+            'bannerThumb' => $thumbs['src'] ?? null,
+            'bannerSrcSet' => $thumbs['srcset'] ?? null,
             'priceFrom' => Money::toReais((int) $priceFrom),
         ];
     }

@@ -22,6 +22,8 @@ export interface ListedEvent {
     dateLabel: string;
     timeLabel: string;
     bannerImage?: string;
+    bannerThumb?: string;
+    bannerSrcSet?: string;
     priceFrom: number;
 }
 
@@ -47,7 +49,13 @@ function EventCardSkeleton() {
     );
 }
 
-export function EventCard({ event }: { event: ListedEvent }) {
+export function EventCard({
+    event,
+    priority = false,
+}: {
+    event: ListedEvent;
+    priority?: boolean;
+}) {
     const soldOut = event.status.tone === 'danger';
     const ended = event.ended;
 
@@ -56,17 +64,26 @@ export function EventCard({ event }: { event: ListedEvent }) {
             href={`/e/${event.slug}`}
             className={cn(
                 'group block overflow-hidden rounded-card border border-border bg-surface transition-colors hover:border-accent/50',
-                ended && 'opacity-70',
             )}
         >
             {/* Na lista, o banner é só a foto: o degradê fica no topo da página do evento. */}
             <div className="relative h-40 overflow-hidden bg-surface-2">
                 {event.bannerImage && (
                     <img
-                        src={event.bannerImage}
+                        src={event.bannerThumb ?? event.bannerImage}
+                        srcSet={event.bannerSrcSet}
+                        sizes="(min-width: 1152px) 368px, (min-width: 640px) 50vw, 100vw"
+                        width={480}
+                        height={160}
+                        loading={priority ? 'eager' : 'lazy'}
+                        fetchPriority={priority ? 'high' : 'auto'}
+                        decoding="async"
                         alt=""
                         aria-hidden="true"
-                        className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        className={cn(
+                            'absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-105',
+                            ended && 'opacity-60 grayscale',
+                        )}
                     />
                 )}
                 <span className="absolute top-4 left-4">
@@ -77,9 +94,9 @@ export function EventCard({ event }: { event: ListedEvent }) {
             </div>
             <div className="p-5">
                 <Tag>{event.kicker}</Tag>
-                <h3 className="mt-1.5 font-display text-display-sm text-foreground uppercase">
+                <h2 className="mt-1.5 font-display text-display-sm text-foreground uppercase">
                     {event.title}
-                </h3>
+                </h2>
                 <p className="mt-2 flex items-center gap-1.5 font-body text-sm text-muted-foreground">
                     <Icon name="calendar" size={15} />
                     {event.dateLabel} · {event.timeLabel}
@@ -90,9 +107,18 @@ export function EventCard({ event }: { event: ListedEvent }) {
                 </p>
                 <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
                     <span className="font-body text-xs text-faint">
-                        {ended ? 'Evento realizado' : soldOut ? 'Esgotado' : 'a partir de'}
+                        {ended
+                            ? 'Evento realizado'
+                            : soldOut
+                              ? 'Esgotado'
+                              : 'a partir de'}
                     </span>
-                    {!soldOut && !ended && <Price value={event.priceFrom} className="text-lg text-foreground" />}
+                    {!soldOut && !ended && (
+                        <Price
+                            value={event.priceFrom}
+                            className="text-lg text-foreground"
+                        />
+                    )}
                 </div>
             </div>
         </Link>
@@ -175,8 +201,8 @@ export default function EventsPage({
                         className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
                         loading={<EventCardSkeleton />}
                     >
-                        {events.data.map((e) => (
-                            <EventCard key={e.id} event={e} />
+                        {events.data.map((e, i) => (
+                            <EventCard key={e.id} event={e} priority={i < 2} />
                         ))}
                     </InfiniteScroll>
                 )}

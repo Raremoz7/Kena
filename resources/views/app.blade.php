@@ -15,14 +15,17 @@
             }
         </style>
 
+        <meta name="description" content="Kena: ingressos para teatro, concertos e espetáculos com assento marcado. Escolha seu lugar no mapa e receba o ingresso no celular.">
+
         <link rel="icon" href="/favicon.ico" sizes="any">
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
-        {{-- Veludo: Oswald (display) + Hanken Grotesk (corpo) + JetBrains Mono (código) --}}
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+        {{-- LCP da vitrine: o banner do primeiro evento começa a baixar junto com o JS, sem esperar o React montar. --}}
+        @php($lcp = data_get($page, 'props.events.data.0'))
+        @if (! empty($lcp['bannerThumb']))
+            <link rel="preload" as="image" href="{{ $lcp['bannerThumb'] }}" imagesrcset="{{ $lcp['bannerSrcSet'] }}" imagesizes="(min-width: 1152px) 368px, (min-width: 640px) 50vw, 100vw" fetchpriority="high">
+        @endif
 
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])

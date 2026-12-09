@@ -20,6 +20,72 @@ class BannerImage
 
     private const DIR = 'banners';
 
+    /** Larguras das miniaturas da vitrine (srcset). */
+    public const THUMB_WIDTHS = [480, 960];
+
+    /**
+     * Miniaturas WebP do banner, geradas sob demanda e guardadas em
+     * banners/thumbs/{largura}/. Devolve [src, srcset] ou null se não der.
+     *
+     * @return array{src: string, srcset: string}|null
+     */
+    public static function thumbs(?string $banner): ?array
+    {
+        $relative = $banner !== null ? self::storagePath($banner) : null;
+        $disk = Storage::disk('public');
+
+        if ($relative === null || ! function_exists('imagewebp') || ! $disk->exists($relative)) {
+            return null;
+        }
+
+        $set = [];
+
+        foreach (self::THUMB_WIDTHS as $width) {
+            $thumb = self::DIR.'/thumbs/'.$width.'/'.pathinfo($relative, PATHINFO_FILENAME).'.webp';
+
+            if (! $disk->exists($thumb) && ! self::makeThumb($relative, $thumb, $width)) {
+                return null;
+            }
+
+            $set[$width] = self::publicPath($thumb);
+        }
+
+        return [
+            'src' => $set[self::THUMB_WIDTHS[0]],
+            'srcset' => implode(', ', array_map(fn (int $w): string => "{$set[$w]} {$w}w", self::THUMB_WIDTHS)),
+        ];
+    }
+
+    /** @param int<1, max> $width */
+    private static function makeThumb(string $relative, string $thumb, int $width): bool
+    {
+        $source = @imagecreatefromstring((string) Storage::disk('public')->get($relative));
+
+        if (! $source instanceof GdImage) {
+            return false;
+        }
+
+        $w = imagesx($source);
+        $h = imagesy($source);
+        $image = $source;
+
+        if ($w > $width) {
+            $newHeight = max(1, (int) round($h * $width / $w));
+            $image = imagecreatetruecolor($width, $newHeight);
+            imagealphablending($image, false);
+            imagesavealpha($image, true);
+            imagecopyresampled($image, $source, 0, 0, 0, 0, $width, $newHeight, $w, $h);
+        } elseif (! imageistruecolor($image)) {
+            imagepalettetotruecolor($image);
+        }
+
+        ob_start();
+        $ok = imagewebp($image, null, 72);
+        $webp = (string) ob_get_clean();
+
+        return $ok && $webp !== '' && Storage::disk('public')->put($thumb, $webp);
+    }
+
     /** Comprime e salva o upload; devolve o caminho público. */
     public static function store(UploadedFile $file): ?string
     {

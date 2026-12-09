@@ -12,9 +12,9 @@ export default defineConfig({
             input: ['resources/css/app.css', 'resources/js/app.tsx'],
             refresh: true,
             fonts: [
-                bunny('Instrument Sans', {
-                    weights: [400, 500, 600],
-                }),
+                bunny('Oswald', { weights: [500, 600, 700], preload: [{ weight: 600 }] }),
+                bunny('Hanken Grotesk', { weights: [400, 500, 600, 700], preload: [{ weight: 400 }] }),
+                bunny('JetBrains Mono', { weights: [400, 500], preload: false }),
             ],
         }),
         inertia(),
