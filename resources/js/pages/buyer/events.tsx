@@ -52,9 +52,13 @@ function EventCardSkeleton() {
 export function EventCard({
     event,
     priority = false,
+    lcp = false,
 }: {
     event: ListedEvent;
+    /** Carrega sem lazy (cards acima da dobra no desktop). */
     priority?: boolean;
+    /** Só o primeiro card: no mobile ele é o LCP e não deve disputar banda com os outros. */
+    lcp?: boolean;
 }) {
     const soldOut = event.status.tone === 'danger';
     const ended = event.ended;
@@ -72,11 +76,11 @@ export function EventCard({
                     <img
                         src={event.bannerThumb ?? event.bannerImage}
                         srcSet={event.bannerSrcSet}
-                        sizes="(min-width: 1152px) 368px, (min-width: 640px) 50vw, 100vw"
+                        sizes="(min-width: 1152px) 368px, (min-width: 640px) calc(50vw - 2.25rem), calc(100vw - 2rem)"
                         width={480}
                         height={160}
                         loading={priority ? 'eager' : 'lazy'}
-                        fetchPriority={priority ? 'high' : 'auto'}
+                        fetchPriority={lcp ? 'high' : 'auto'}
                         decoding="async"
                         alt=""
                         aria-hidden="true"
@@ -202,7 +206,12 @@ export default function EventsPage({
                         loading={<EventCardSkeleton />}
                     >
                         {events.data.map((e, i) => (
-                            <EventCard key={e.id} event={e} priority={i < 2} />
+                            <EventCard
+                                key={e.id}
+                                event={e}
+                                priority={i < 3}
+                                lcp={i === 0}
+                            />
                         ))}
                     </InfiniteScroll>
                 )}
