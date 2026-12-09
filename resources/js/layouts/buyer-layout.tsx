@@ -4,6 +4,7 @@ import { PageSkeleton } from '@/components/molecules/PageSkeleton';
 import { ActiveReservationBanner } from '@/components/organisms/ActiveReservationBanner';
 import { Footer } from '@/components/organisms/Footer';
 import { Header } from '@/components/organisms/Header';
+import { useAlkioAnalytics } from '@/hooks/use-alkio-analytics';
 import { usePageNavigating } from '@/hooks/use-page-navigating';
 import { useFlashToasts } from '@/lib/veludo/use-flash-toasts';
 
@@ -13,6 +14,7 @@ import { useFlashToasts } from '@/lib/veludo/use-flash-toasts';
  */
 export default function BuyerLayout({ children }: { children: ReactNode }) {
     useFlashToasts();
+    useAlkioAnalytics();
     const navigating = usePageNavigating();
 
     return (

@@ -56,7 +56,7 @@ return [
         'page_builder' => false,
         'leads' => false,
         'media' => true,
-        'analytics' => false,
+        'analytics' => true,
         'ab_testing' => false,
         'popups' => false,
         'heatmaps' => false,
