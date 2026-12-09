@@ -46,25 +46,26 @@ return [
         'sitemap' => false,
     ],
 
-    // Módulos do Alkio (SEO, analytics, blog...): desligados até o site
-    // ser ligado a eles. Ligar um aqui faz ele aparecer no menu.
+    // Módulos do Alkio (SEO, analytics, blog...) ligados só os que funcionam sem o site público
+    // (mídia, SEO, Lighthouse, auditoria). Search Console e Content AI só com
+    // as chaves no .env. O resto liga quando o site do Kena for conectado.
     'modules' => [
         'site_settings' => false,
         'blog' => false,
         'portfolio' => false,
         'page_builder' => false,
         'leads' => false,
-        'media' => false,
+        'media' => true,
         'analytics' => false,
         'ab_testing' => false,
         'popups' => false,
         'heatmaps' => false,
-        'seo_hub' => false,
-        'lighthouse' => false,
-        'gsc' => false,
-        'content_ai' => false,
+        'seo_hub' => true,
+        'lighthouse' => true,
+        'gsc' => env('GSC_SITE_URL') !== null,
+        'content_ai' => env('ALKIO_AI_KEY') !== null,
         'geo' => false,
-        'audit' => false,
+        'audit' => true,
     ],
 
     // Sem campos de conteúdo por enquanto (o Kena não usa @alkio() ainda).
