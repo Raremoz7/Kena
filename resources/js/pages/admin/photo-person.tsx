@@ -78,7 +78,7 @@ function SuggestionCard({
 
     function decide(kind: 'confirmar' | 'recusar') {
         router.post(
-            `/painel/fotos/rostos/${item.faceId}/${kind}`,
+            `/organizadores/fotos/rostos/${item.faceId}/${kind}`,
             {},
             {
                 preserveScroll: true,
@@ -141,7 +141,7 @@ function TaggedCard({
     const [busy, setBusy] = useState(false);
 
     function remove() {
-        router.delete(`/painel/fotos/pessoas/${personId}/fotos/${item.id}`, {
+        router.delete(`/organizadores/fotos/pessoas/${personId}/fotos/${item.id}`, {
             preserveScroll: true,
             onStart: () => setBusy(true),
             onFinish: () => setBusy(false),
@@ -214,7 +214,7 @@ function AddPhotos({
         }
 
         router.post(
-            `/painel/fotos/pessoas/${personId}/fotos`,
+            `/organizadores/fotos/pessoas/${personId}/fotos`,
             { photo_ids: [...selected] },
             {
                 preserveScroll: true,
@@ -344,7 +344,7 @@ export default function PhotoPerson({
             <PhotoGalleryShell shell={shell} tab="pessoas">
                 <div className="mb-6">
                     <Link
-                        href={`/painel/fotos/${shell.event.id}/pessoas`}
+                        href={`/organizadores/fotos/${shell.event.id}/pessoas`}
                         className="inline-flex items-center gap-1 font-body text-sm text-muted-foreground hover:text-foreground"
                     >
                         <Icon name="chevron-left" size={16} />

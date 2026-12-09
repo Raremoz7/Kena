@@ -109,7 +109,7 @@ class PhotoGalleryLaunchTest extends TestCase
         $otherEvent = $this->buyer(session: $this->makeSession(1));
 
         $this->actingAs(PanelUser::factory()->create(), 'painel')
-            ->post("/painel/fotos/{$this->session->event_id}/avisar-compradores")
+            ->post("/organizadores/fotos/{$this->session->event_id}/avisar-compradores")
             ->assertSessionHas('status', 'Aviso enviado para 1 pessoa.');
 
         Mail::assertQueued(PhotoGalleryPublishedMail::class, 1);
@@ -127,7 +127,7 @@ class PhotoGalleryLaunchTest extends TestCase
         $this->gallery('published');
         $this->buyer();
         $panel = PanelUser::factory()->create();
-        $url = "/painel/fotos/{$this->session->event_id}/avisar-compradores";
+        $url = "/organizadores/fotos/{$this->session->event_id}/avisar-compradores";
 
         $this->actingAs($panel, 'painel')->post($url);
         $this->actingAs($panel, 'painel')->post($url)->assertSessionHasErrors('notify');
@@ -142,7 +142,7 @@ class PhotoGalleryLaunchTest extends TestCase
         $this->buyer();
 
         $this->actingAs(PanelUser::factory()->create(), 'painel')
-            ->post("/painel/fotos/{$this->session->event_id}/avisar-compradores")
+            ->post("/organizadores/fotos/{$this->session->event_id}/avisar-compradores")
             ->assertSessionHasErrors('notify');
 
         Mail::assertNothingQueued();

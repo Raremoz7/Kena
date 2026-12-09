@@ -58,9 +58,9 @@ class MercadoPagoOAuthTest extends TestCase
     {
         $user = $this->organizer();
 
-        $this->actingAs($user, 'painel')->get('/painel/config/mercadopago/conectar')->assertNotFound();
-        $this->actingAs($user, 'painel')->get('/painel/config/mercadopago/callback?code=x&state=y')->assertNotFound();
-        $this->actingAs($user, 'painel')->post('/painel/config/mercadopago/desconectar')->assertNotFound();
+        $this->actingAs($user, 'painel')->get('/organizadores/config/mercadopago/conectar')->assertNotFound();
+        $this->actingAs($user, 'painel')->get('/organizadores/config/mercadopago/callback?code=x&state=y')->assertNotFound();
+        $this->actingAs($user, 'painel')->post('/organizadores/config/mercadopago/desconectar')->assertNotFound();
     }
 
     public function test_disabled_keeps_the_current_manual_credentials(): void
@@ -79,7 +79,7 @@ class MercadoPagoOAuthTest extends TestCase
         $this->enable();
 
         $this->actingAs(PanelUser::factory()->staff()->create(), 'painel')
-            ->get('/painel/config/mercadopago/conectar')
+            ->get('/organizadores/config/mercadopago/conectar')
             ->assertRedirect(route('admin.checkin'));
     }
 
@@ -87,7 +87,7 @@ class MercadoPagoOAuthTest extends TestCase
     {
         $this->enable();
 
-        $response = $this->actingAs($this->organizer(), 'painel')->get('/painel/config/mercadopago/conectar');
+        $response = $this->actingAs($this->organizer(), 'painel')->get('/organizadores/config/mercadopago/conectar');
 
         $attempt = session('mp_oauth_attempt');
         $this->assertIsArray($attempt);
@@ -120,7 +120,7 @@ class MercadoPagoOAuthTest extends TestCase
 
         $this->actingAs($this->organizer(), 'painel')
             ->withSession(['mp_oauth_attempt' => ['state' => 'certo', 'verifier' => 'v']])
-            ->get('/painel/config/mercadopago/callback?code=TG-abc&state=errado')
+            ->get('/organizadores/config/mercadopago/callback?code=TG-abc&state=errado')
             ->assertRedirect(route('admin.settings'))
             ->assertSessionHas('mp_oauth.type', 'error');
 
@@ -149,7 +149,7 @@ class MercadoPagoOAuthTest extends TestCase
 
         $this->actingAs($user, 'painel')
             ->withSession(['mp_oauth_attempt' => ['state' => 'abc', 'verifier' => 'verifier-123']])
-            ->get('/painel/config/mercadopago/callback?code=TG-code&state=abc')
+            ->get('/organizadores/config/mercadopago/callback?code=TG-code&state=abc')
             ->assertRedirect(route('admin.settings'))
             ->assertSessionHas('mp_oauth.type', 'success');
 
@@ -184,7 +184,7 @@ class MercadoPagoOAuthTest extends TestCase
 
         $this->actingAs($this->organizer(), 'painel')
             ->withSession(['mp_oauth_attempt' => ['state' => 'abc', 'verifier' => 'v']])
-            ->get('/painel/config/mercadopago/callback?code=TG-old&state=abc')
+            ->get('/organizadores/config/mercadopago/callback?code=TG-old&state=abc')
             ->assertSessionHas('mp_oauth.type', 'error');
 
         $this->assertSame(0, MercadoPagoAccount::count());
@@ -210,7 +210,7 @@ class MercadoPagoOAuthTest extends TestCase
     {
         $this->enable();
 
-        $this->actingAs($this->organizer(), 'painel')->post('/painel/config', [
+        $this->actingAs($this->organizer(), 'painel')->post('/organizadores/config', [
             'mp_access_token' => 'APP_USR-MANUAL',
             'mp_public_key' => 'APP_USR-MANUAL-PK',
         ])->assertRedirect();
@@ -289,7 +289,7 @@ class MercadoPagoOAuthTest extends TestCase
         $this->account();
 
         $this->actingAs($this->organizer(), 'painel')
-            ->post('/painel/config/mercadopago/desconectar')
+            ->post('/organizadores/config/mercadopago/desconectar')
             ->assertRedirect(route('admin.settings'));
 
         $this->assertNull(MercadoPagoAccount::current());

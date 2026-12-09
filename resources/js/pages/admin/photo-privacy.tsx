@@ -56,7 +56,7 @@ function RequestCard({
     function resolve() {
         setBusy(true);
         router.put(
-            `/painel/fotos/privacidade/${request.id}`,
+            `/organizadores/fotos/privacidade/${request.id}`,
             { person_id: personId ? Number(personId) : null },
             { preserveScroll: true, onFinish: () => setBusy(false) },
         );

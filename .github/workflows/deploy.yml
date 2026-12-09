@@ -21,7 +21,12 @@ jobs:
     steps:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.2.5
+        env:
+          # Alkio é um repositório privado: o token chega ao servidor só nesta
+          # execução (nada fica gravado no auth.json do servidor).
+          ALKIO_COMPOSER_TOKEN: ${{ secrets.ALKIO_COMPOSER_TOKEN }}
         with:
+          envs: ALKIO_COMPOSER_TOKEN
           host: ${{ secrets.SSH_HOST }}
           # 22 so aceita IPs da equipe no ufw; os runners do GitHub mudam de IP.
           port: 2222
@@ -37,7 +42,11 @@ jobs:
             git reset --hard origin/main
 
             echo ">>> Instalando dependencias PHP (composer)..."
+            export COMPOSER_AUTH="{\"github-oauth\":{\"github.com\":\"${ALKIO_COMPOSER_TOKEN}\"}}"
             composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
+
+            echo ">>> Publicando os assets do Alkio (/alkio)..."
+            php artisan vendor:publish --tag=alkio-assets --force
 
             echo ">>> Limpando caches Laravel..."
             php artisan optimize:clear

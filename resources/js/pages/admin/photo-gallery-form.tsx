@@ -132,7 +132,7 @@ export default function PhotoGalleryForm({
                 price: t.price.replace(',', '.'),
             })),
         }));
-        form.put(`/painel/fotos/${shell.event.id}`, { preserveScroll: true });
+        form.put(`/organizadores/fotos/${shell.event.id}`, { preserveScroll: true });
     }
 
     const rowError = (index: number) =>

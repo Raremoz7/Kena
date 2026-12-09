@@ -10,7 +10,7 @@ export default function PanelForgotPassword() {
         <>
             <Head title="Esqueci minha senha" />
             <Form
-                action="/painel/esqueci-senha"
+                action="/organizadores/esqueci-senha"
                 method="post"
                 className="flex flex-col gap-6"
             >
@@ -36,7 +36,7 @@ export default function PanelForgotPassword() {
                         </Button>
                         <p className="text-center font-body text-sm text-muted-foreground">
                             <Link
-                                href="/painel/login"
+                                href="/organizadores/login"
                                 className="font-medium text-accent-text underline-offset-4 hover:underline"
                             >
                                 Voltar para o login

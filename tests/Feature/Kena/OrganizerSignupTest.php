@@ -47,7 +47,7 @@ class OrganizerSignupTest extends TestCase
         $this->enableSignup();
         Mail::fake();
 
-        $this->post('/organizador/cadastro', $this->payload())->assertRedirect('/painel/login');
+        $this->post('/organizador/cadastro', $this->payload())->assertRedirect('/organizadores/login');
 
         $org = Organization::where('name', 'Cia Teatro Aberto')->firstOrFail();
         $user = PanelUser::where('email', 'ana@gmail.com')->firstOrFail();
@@ -65,18 +65,18 @@ class OrganizerSignupTest extends TestCase
         });
 
         // Antes de confirmar, não entra (e o link é reenviado).
-        $this->post('/painel/login', ['email' => 'ana@gmail.com', 'password' => 'senha1234'])
+        $this->post('/organizadores/login', ['email' => 'ana@gmail.com', 'password' => 'senha1234'])
             ->assertSessionHasErrors('email');
         $this->assertGuest('painel');
 
         // O link confirma, entra e leva para conectar o Mercado Pago.
-        $this->get((string) $sent)->assertRedirect('/painel/config');
+        $this->get((string) $sent)->assertRedirect('/organizadores/config');
         $this->assertAuthenticatedAs($user, 'painel');
         $this->assertNotNull($user->fresh()?->email_verified_at);
 
         // Uso único: depois de confirmado, o link não entra mais sozinho.
-        $this->post('/painel/logout');
-        $this->get((string) $sent)->assertRedirect('/painel/login');
+        $this->post('/organizadores/logout');
+        $this->get((string) $sent)->assertRedirect('/organizadores/login');
         $this->assertGuest('painel');
     }
 
@@ -101,12 +101,12 @@ class OrganizerSignupTest extends TestCase
 
     public function test_team_members_created_by_organizer_can_log_in(): void
     {
-        $this->actingAs(PanelUser::factory()->create(), 'painel')->post('/painel/equipe', [
+        $this->actingAs(PanelUser::factory()->create(), 'painel')->post('/organizadores/equipe', [
             'name' => 'Porteiro', 'email' => 'porteiro@teatro.test', 'role' => 'staff', 'password' => 'senha1234',
         ]);
-        $this->post('/painel/logout');
+        $this->post('/organizadores/logout');
 
-        $this->post('/painel/login', ['email' => 'porteiro@teatro.test', 'password' => 'senha1234'])
+        $this->post('/organizadores/login', ['email' => 'porteiro@teatro.test', 'password' => 'senha1234'])
             ->assertSessionHasNoErrors();
         $this->assertAuthenticated('painel');
     }

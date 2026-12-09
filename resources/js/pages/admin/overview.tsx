@@ -118,10 +118,10 @@ function OverviewTabs({
 }
 
 const shortcuts: { label: string; href: string; icon: IconName }[] = [
-    { label: 'Novo evento', href: '/painel/eventos/novo', icon: 'plus' },
-    { label: 'Check-in', href: '/painel/checkin', icon: 'qr' },
-    { label: 'Cupons', href: '/painel/cupons', icon: 'tag' },
-    { label: 'Cortesias', href: '/painel/cortesias', icon: 'gift' },
+    { label: 'Novo evento', href: '/organizadores/eventos/novo', icon: 'plus' },
+    { label: 'Check-in', href: '/organizadores/checkin', icon: 'qr' },
+    { label: 'Cupons', href: '/organizadores/cupons', icon: 'tag' },
+    { label: 'Cortesias', href: '/organizadores/cortesias', icon: 'gift' },
 ];
 
 /** Primeiros passos do organizador novo: some quando tudo estiver feito. */
@@ -292,7 +292,7 @@ export default function Overview({
                     <div className="flex items-center justify-between">
                         <h2 className="kicker text-faint">Eventos</h2>
                         <Link
-                            href="/painel/eventos"
+                            href="/organizadores/eventos"
                             className="inline-flex min-h-9 items-center font-body text-xs font-semibold text-accent-text hover:underline"
                         >
                             Ver todos

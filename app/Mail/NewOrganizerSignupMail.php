@@ -33,7 +33,7 @@ class NewOrganizerSignupMail extends Mailable implements ShouldQueue
                 'organizationName' => $this->organizationName,
                 'ownerName' => $this->ownerName,
                 'ownerEmail' => $this->ownerEmail,
-                'adminUrl' => route('super.organizations'),
+                'adminUrl' => url('/alkio/x/organizacoes'),
             ],
         );
     }

@@ -99,7 +99,7 @@ export default function PhotoPeople({
 
         setBusy(true);
         router.put(
-            `/painel/fotos/pessoas/${renaming.id}`,
+            `/organizadores/fotos/pessoas/${renaming.id}`,
             { name },
             {
                 preserveScroll: true,
@@ -121,7 +121,7 @@ export default function PhotoPeople({
 
         setBusy(true);
         router.post(
-            `/painel/fotos/pessoas/${merging.id}/unir`,
+            `/organizadores/fotos/pessoas/${merging.id}/unir`,
             { into: Number(target) },
             {
                 preserveScroll: true,
@@ -136,7 +136,7 @@ export default function PhotoPeople({
 
     function toggleHidden(person: Person) {
         router.put(
-            `/painel/fotos/pessoas/${person.id}/filtro`,
+            `/organizadores/fotos/pessoas/${person.id}/filtro`,
             { hidden: !person.hidden },
             { preserveScroll: true },
         );

@@ -50,13 +50,13 @@ class ReviewPolishTest extends TestCase
     public function test_super_admin_cannot_connect_or_disconnect_mercado_pago_while_impersonating(): void
     {
         $this->account();
-        $this->actingAs(PlatformAdmin::factory()->create(), 'admin')->post("/admin/organizacoes/{$this->b->id}/entrar");
+        $this->actingAs(PlatformAdmin::factory()->create(), 'admin')->postJson('/alkio/api/pages/organizacoes/actions/impersonate', ['record' => $this->b->id])->assertOk();
 
-        $this->get('/painel/config/mercadopago/conectar')->assertSessionHas('mp_oauth.type', 'error');
-        $this->post('/painel/config/mercadopago/desconectar')->assertSessionHas('mp_oauth.type', 'error');
+        $this->get('/organizadores/config/mercadopago/conectar')->assertSessionHas('mp_oauth.type', 'error');
+        $this->post('/organizadores/config/mercadopago/desconectar')->assertSessionHas('mp_oauth.type', 'error');
         $this->assertNotNull(MercadoPagoAccount::forOrganization($this->b->id));
 
-        $this->get('/painel/config')->assertInertia(fn (Assert $p) => $p->where('mpOauth.blocked', true));
+        $this->get('/organizadores/config')->assertInertia(fn (Assert $p) => $p->where('mpOauth.blocked', true));
     }
 
     public function test_failed_renewal_warns_once_and_stops_sales_when_expired(): void
@@ -72,15 +72,15 @@ class ReviewPolishTest extends TestCase
         $this->assertTrue($account->fresh()?->needsReconnect());
         $this->assertTrue($this->b->fresh()?->canSell());
 
-        $this->actingAs($this->ownerB, 'painel')->get('/painel')
+        $this->actingAs($this->ownerB, 'painel')->get('/organizadores')
             ->assertInertia(fn (Assert $p) => $p->where('organizationAlert.kind', 'warning')->where('organizationAlert.actionLabel', 'Reconectar'));
 
         // Venceu: para de vender, a tela de configurações não quebra.
         $this->travel(6)->days();
         $this->assertFalse($this->b->fresh()?->canSell());
-        $this->actingAs($this->ownerB, 'painel')->get('/painel/config')->assertOk()
+        $this->actingAs($this->ownerB, 'painel')->get('/organizadores/config')->assertOk()
             ->assertInertia(fn (Assert $p) => $p->where('mpOauth.account.needsReconnect', true));
-        $this->actingAs($this->ownerB, 'painel')->get('/painel')
+        $this->actingAs($this->ownerB, 'painel')->get('/organizadores')
             ->assertInertia(fn (Assert $p) => $p->where('organizationAlert.kind', 'danger'));
     }
 
@@ -99,17 +99,17 @@ class ReviewPolishTest extends TestCase
 
     public function test_alert_for_missing_account_and_suspension_but_not_for_staff(): void
     {
-        $this->actingAs($this->ownerB, 'painel')->get('/painel')
+        $this->actingAs($this->ownerB, 'painel')->get('/organizadores')
             ->assertInertia(fn (Assert $p) => $p->where('organizationAlert.actionLabel', 'Conectar'));
 
         $this->b->update(['status' => Organization::STATUS_SUSPENDED, 'suspended_reason' => 'Denúncia']);
-        $this->actingAs($this->ownerB, 'painel')->get('/painel')
+        $this->actingAs($this->ownerB, 'painel')->get('/organizadores')
             ->assertInertia(fn (Assert $p) => $p
                 ->where('organizationAlert.kind', 'danger')
                 ->where('organizationAlert.message', fn ($m): bool => str_contains((string) $m, 'Denúncia')));
 
         $staff = PanelUser::factory()->forOrganization($this->b)->staff()->create();
-        $this->actingAs($staff, 'painel')->get('/painel/checkin')
+        $this->actingAs($staff, 'painel')->get('/organizadores/checkin')
             ->assertInertia(fn (Assert $p) => $p->where('organizationAlert', null));
     }
 
@@ -133,17 +133,17 @@ class ReviewPolishTest extends TestCase
     {
         $as = $this->actingAs($this->ownerB, 'painel');
 
-        $as->get('/painel/conta')->assertInertia(fn (Assert $p) => $p->component('admin/account')->where('account.email', 'dono@b.test'));
-        $as->put('/painel/conta', ['name' => 'Novo Nome'])->assertSessionHasNoErrors();
+        $as->get('/organizadores/conta')->assertInertia(fn (Assert $p) => $p->component('admin/account')->where('account.email', 'dono@b.test'));
+        $as->put('/organizadores/conta', ['name' => 'Novo Nome'])->assertSessionHasNoErrors();
         $this->assertSame('Novo Nome', $this->ownerB->fresh()?->name);
 
-        $as->put('/painel/conta/senha', ['current_password' => 'errada', 'password' => 'outra1234', 'password_confirmation' => 'outra1234'])
+        $as->put('/organizadores/conta/senha', ['current_password' => 'errada', 'password' => 'outra1234', 'password_confirmation' => 'outra1234'])
             ->assertSessionHasErrors('current_password');
-        $as->put('/painel/conta/senha', ['current_password' => 'password', 'password' => 'outra1234', 'password_confirmation' => 'outra1234'])
+        $as->put('/organizadores/conta/senha', ['current_password' => 'password', 'password' => 'outra1234', 'password_confirmation' => 'outra1234'])
             ->assertSessionHasNoErrors();
 
-        $this->post('/painel/logout');
-        $this->post('/painel/login', ['email' => 'dono@b.test', 'password' => 'outra1234'])->assertSessionHasNoErrors();
+        $this->post('/organizadores/logout');
+        $this->post('/organizadores/login', ['email' => 'dono@b.test', 'password' => 'outra1234'])->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($this->ownerB->fresh() ?? $this->ownerB, 'painel');
     }
 
@@ -160,24 +160,24 @@ class ReviewPolishTest extends TestCase
     public function test_password_change_ends_other_sessions(): void
     {
         // Sessão aberta em "outro navegador".
-        $this->actingAs($this->ownerB, 'painel')->get('/painel/conta')->assertOk();
+        $this->actingAs($this->ownerB, 'painel')->get('/organizadores/conta')->assertOk();
 
         // A senha muda (por "Minha conta" em outro lugar, ou pelo link de redefinir).
         $this->ownerB->forceFill(['password' => 'trocada123'])->save();
 
         // A sessão antiga cai na próxima requisição e volta ao login do painel.
-        $this->get('/painel/conta')->assertRedirect('/painel/login');
+        $this->get('/organizadores/conta')->assertRedirect('/organizadores/login');
         $this->assertGuest('painel');
     }
 
     public function test_changing_own_password_keeps_the_current_session(): void
     {
         $as = $this->actingAs($this->ownerB, 'painel');
-        $as->get('/painel/conta')->assertOk();
+        $as->get('/organizadores/conta')->assertOk();
 
-        $as->put('/painel/conta/senha', ['current_password' => 'password', 'password' => 'outra1234', 'password_confirmation' => 'outra1234'])
+        $as->put('/organizadores/conta/senha', ['current_password' => 'password', 'password' => 'outra1234', 'password_confirmation' => 'outra1234'])
             ->assertSessionHasNoErrors();
 
-        $this->get('/painel/conta')->assertOk();
+        $this->get('/organizadores/conta')->assertOk();
     }
 }

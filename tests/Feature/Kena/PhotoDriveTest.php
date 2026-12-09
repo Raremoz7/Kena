@@ -261,7 +261,7 @@ class PhotoDriveTest extends TestCase
         $panel = PanelUser::factory()->create();
         $progress = ['total' => 10, 'done' => 4, 'imported' => 3, 'skipped' => 1, 'failed' => 0, 'current' => 'x.jpg', 'elapsed' => 8];
         $this->gallery->update(['import_status' => 'running', 'import_report' => ['progress' => $progress]]);
-        $url = "/painel/fotos/{$this->gallery->event_id}";
+        $url = "/organizadores/fotos/{$this->gallery->event_id}";
 
         $this->actingAs($panel, 'painel')->get($url)
             ->assertInertia(fn ($p) => $p->where('drive.progress.done', 4)->where('drive.progress.total', 10));

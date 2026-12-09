@@ -105,13 +105,13 @@ class LegacyCredentialsTest extends TestCase
 
         $organizerB = PanelUser::factory()->create(['role' => PanelUser::ROLE_ORGANIZER, 'organization_id' => $this->b->id]);
 
-        $this->actingAs($organizerB, 'painel')->get('/painel/compradores')
+        $this->actingAs($organizerB, 'painel')->get('/organizadores/compradores')
             ->assertOk()
             ->assertSee('Comprador B')
             ->assertDontSee('Compradora A');
 
         $this->actingAs($organizerB, 'painel')
-            ->delete("/painel/compradores/{$buyerA->id}/cpf")
+            ->delete("/organizadores/compradores/{$buyerA->id}/cpf")
             ->assertNotFound();
         $this->assertSame('52998224725', $buyerA->fresh()->cpf);
     }
@@ -128,14 +128,14 @@ class LegacyCredentialsTest extends TestCase
 
         $principal = PanelUser::factory()->create(['role' => PanelUser::ROLE_ORGANIZER, 'organization_id' => Organization::DEFAULT_ID]);
 
-        $this->actingAs($principal, 'painel')->get('/painel/compradores')
+        $this->actingAs($principal, 'painel')->get('/organizadores/compradores')
             ->assertOk()
             ->assertSee('Compradora A')
             ->assertSee('Conta Sem Pedido')
             ->assertDontSee('Comprador So Do B');
 
         $this->actingAs($principal, 'painel')
-            ->delete("/painel/compradores/{$buyerB->id}/cpf")
+            ->delete("/organizadores/compradores/{$buyerB->id}/cpf")
             ->assertNotFound();
         $this->assertSame('11144477735', $buyerB->fresh()->cpf);
     }

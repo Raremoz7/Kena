@@ -139,7 +139,7 @@ export function PhotoOrdersList({
                     </ul>
                     {orders.length < total && (
                         <Link
-                            href="/painel/pedidos"
+                            href="/organizadores/pedidos"
                             className="mt-4 inline-flex min-h-9 items-center font-body text-xs font-semibold text-accent-text hover:underline"
                         >
                             Ver todos os pedidos

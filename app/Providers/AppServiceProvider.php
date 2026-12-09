@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Models\Event;
+use App\Http\Controllers\SuperAdmin\ImpersonationController;
 use App\Models\EventSession;
+use App\Models\PlatformAdmin;
 use App\Models\Setting;
 use App\Services\Payments\PaymentGateway;
 use App\Services\Payments\RoutingPaymentGateway;
@@ -17,7 +19,10 @@ use App\Support\MailUsage;
 use App\Support\SessionOptionsCache;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +61,25 @@ class AppServiceProvider extends ServiceProvider
         MailSettings::apply();
         // Conta os e-mails do dia (cota do SMTP principal) — ver MailUsage.
         Events::listen(MessageSent::class, fn () => MailUsage::recordSent());
+        $this->configureAlkio();
+    }
+
+    /**
+     * Alkio (/alkio) é o superadmin: só contas PlatformAdmin entram, e todas
+     * podem tudo (inclusive "entrar como" organizador).
+     */
+    protected function configureAlkio(): void
+    {
+        foreach (['alkio.access', 'alkio.editor', 'alkio.admin'] as $ability) {
+            Gate::define($ability, fn ($user): bool => $user instanceof PlatformAdmin);
+        }
+
+        // Sair do Alkio também encerra o "entrar como" organizador.
+        Events::listen(Logout::class, function (Logout $event): void {
+            if ($event->guard === 'admin' && session()->pull(ImpersonationController::SESSION_KEY) !== null) {
+                Auth::guard('painel')->logout();
+            }
+        });
     }
 
     /**

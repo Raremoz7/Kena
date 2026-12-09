@@ -65,7 +65,7 @@ class FinalPolishTest extends TestCase
         $b = Organization::create(['name' => 'Teatro B', 'slug' => 'teatro-b']);
         $organizer = PanelUser::factory()->forOrganization($b)->create();
 
-        $this->actingAs($organizer, 'painel')->get('/painel')
+        $this->actingAs($organizer, 'painel')->get('/organizadores')
             ->assertInertia(fn (Assert $p) => $p
                 ->has('onboarding', 4)
                 ->where('onboarding.0.key', 'profile')
@@ -75,18 +75,18 @@ class FinalPolishTest extends TestCase
         // contato mantêm o passo de perfil aberto.
         $this->makeSession(1);
         $principal = PanelUser::factory()->create();
-        $this->actingAs($principal, 'painel')->get('/painel')
+        $this->actingAs($principal, 'painel')->get('/organizadores')
             ->assertInertia(fn (Assert $p) => $p->has('onboarding', 4)->where('onboarding.0.done', false)->has('kpis.platformFee'));
 
         // Perfil completo: o card some.
         Organization::findOrFail(Organization::DEFAULT_ID)->update(['name' => 'Teatro Real', 'contact_email' => 'oi@real.test']);
-        $this->actingAs($principal, 'painel')->get('/painel')
+        $this->actingAs($principal, 'painel')->get('/organizadores')
             ->assertInertia(fn (Assert $p) => $p->where('onboarding', null));
     }
 
     public function test_settings_show_the_public_page_link(): void
     {
-        $this->actingAs(PanelUser::factory()->create(), 'painel')->get('/painel/config')
+        $this->actingAs(PanelUser::factory()->create(), 'painel')->get('/organizadores/config')
             ->assertInertia(fn (Assert $p) => $p->where('organizationUrl', route('organizers.show', 'principal')));
     }
 
@@ -95,9 +95,9 @@ class FinalPolishTest extends TestCase
         Mail::fake();
         $admin = PlatformAdmin::factory()->create();
 
-        $this->actingAs($admin, 'admin')->post('/admin/organizacoes', [
+        $this->actingAs($admin, 'admin')->postJson('/alkio/api/pages/organizacoes/actions/create', ['values' => [
             'organization_name' => 'Cia Convidada', 'name' => 'Lia', 'email' => 'lia@cia.test',
-        ])->assertSessionHasNoErrors();
+        ]])->assertOk();
 
         $org = Organization::where('name', 'Cia Convidada')->firstOrFail();
         $user = PanelUser::where('email', 'lia@cia.test')->firstOrFail();
@@ -110,16 +110,16 @@ class FinalPolishTest extends TestCase
 
             return $m->invite && $m->hasTo('lia@cia.test');
         });
-        preg_match('#/painel/redefinir-senha/([^?]+)#', (string) $url, $m);
+        preg_match('#/organizadores/redefinir-senha/([^?]+)#', (string) $url, $m);
 
         // Dois dias depois o convite ainda vale (o "esqueci minha senha" vale 60 min).
         $this->travel(2)->days();
-        $this->post('/painel/redefinir-senha', [
+        $this->post('/organizadores/redefinir-senha', [
             'token' => $m[1], 'email' => 'lia@cia.test', 'invite' => true,
             'password' => 'minhaSenha1', 'password_confirmation' => 'minhaSenha1',
-        ])->assertRedirect('/painel/login');
+        ])->assertRedirect('/organizadores/login');
 
-        $this->post('/painel/login', ['email' => 'lia@cia.test', 'password' => 'minhaSenha1'])->assertSessionHasNoErrors();
+        $this->post('/organizadores/login', ['email' => 'lia@cia.test', 'password' => 'minhaSenha1'])->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($user, 'painel');
     }
 
@@ -127,23 +127,23 @@ class FinalPolishTest extends TestCase
     {
         Mail::fake();
         PanelUser::factory()->create(['email' => 'ana@teatro.test']);
-        $this->post('/painel/esqueci-senha', ['email' => 'ana@teatro.test']);
+        $this->post('/organizadores/esqueci-senha', ['email' => 'ana@teatro.test']);
         $url = null;
         Mail::assertSent(PanelPasswordResetMail::class, function (PanelPasswordResetMail $m) use (&$url): bool {
             $url = $m->url;
 
             return ! $m->invite;
         });
-        preg_match('#/painel/redefinir-senha/([^?]+)#', (string) $url, $m);
+        preg_match('#/organizadores/redefinir-senha/([^?]+)#', (string) $url, $m);
 
         $this->travel(61)->minutes();
-        $this->post('/painel/redefinir-senha', [
+        $this->post('/organizadores/redefinir-senha', [
             'token' => $m[1], 'email' => 'ana@teatro.test',
             'password' => 'novaSenha123', 'password_confirmation' => 'novaSenha123',
         ])->assertSessionHasErrors('email');
 
         // Marcar como convite não estica o prazo: convite é outra tabela.
-        $this->post('/painel/redefinir-senha', [
+        $this->post('/organizadores/redefinir-senha', [
             'token' => $m[1], 'email' => 'ana@teatro.test', 'invite' => true,
             'password' => 'novaSenha123', 'password_confirmation' => 'novaSenha123',
         ])->assertSessionHasErrors('email');
@@ -153,13 +153,12 @@ class FinalPolishTest extends TestCase
     {
         $admin = PlatformAdmin::factory()->create(['name' => 'Somo']);
         $b = Organization::create(['name' => 'Teatro B', 'slug' => 'teatro-b']);
-        $this->actingAs($admin, 'admin')->post("/admin/organizacoes/{$b->id}/suspender", ['reason' => 'Teste']);
+        $this->actingAs($admin, 'admin')->postJson('/alkio/api/pages/organizacoes/actions/suspend', ['record' => $b->id, 'values' => ['reason' => 'Teste']])->assertOk();
 
-        $this->actingAs($admin, 'admin')->get('/admin/registro')
-            ->assertInertia(fn (Assert $p) => $p
-                ->component('super/audit')
-                ->where('logs.data.0.action', 'Suspendeu as vendas')
-                ->where('logs.data.0.organization', 'Teatro B')
-                ->where('logs.data.0.admin', 'Somo'));
+        $this->actingAs($admin, 'admin')->getJson('/alkio/api/pages/registro')
+            ->assertOk()
+            ->assertJsonPath('content.blocks.0.rows.0.action', 'Suspendeu as vendas')
+            ->assertJsonPath('content.blocks.0.rows.0.organization.label', 'Teatro B')
+            ->assertJsonPath('content.blocks.0.rows.0.admin', 'Somo');
     }
 }

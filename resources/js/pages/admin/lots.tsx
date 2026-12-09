@@ -71,9 +71,9 @@ function LotForm({
         const options = { preserveScroll: true, onSuccess: () => onDone() };
 
         if (lot) {
-            form.put(`/painel/lotes/${lot.id}`, options);
+            form.put(`/organizadores/lotes/${lot.id}`, options);
         } else {
-            form.post(`/painel/sessoes/${sessionId}/lotes`, options);
+            form.post(`/organizadores/sessoes/${sessionId}/lotes`, options);
         }
     }
 
@@ -164,7 +164,7 @@ function ReserveForm({
 
     function submit(e: FormEvent) {
         e.preventDefault();
-        form.put(`/painel/sessoes/${sessionId}/cota-cortesia`, {
+        form.put(`/organizadores/sessoes/${sessionId}/cota-cortesia`, {
             preserveScroll: true,
         });
     }
@@ -261,7 +261,7 @@ export default function AdminLots({
             <Head title={`Lotes · ${event.title}`} />
             <div className="mx-auto max-w-4xl px-4 pt-5 pb-8 sm:px-8 sm:py-8">
                 <Link
-                    href={`/painel/eventos/${event.id}/editar`}
+                    href={`/organizadores/eventos/${event.id}/editar`}
                     className="-ml-1 inline-flex min-h-9 items-center gap-1 font-body text-sm text-muted-foreground hover:text-foreground"
                 >
                     <Icon name="chevron-left" size={16} /> {event.title}
@@ -384,7 +384,7 @@ export default function AdminLots({
                 confirmLabel="Remover"
                 onConfirm={() => {
                     if (removing) {
-                        router.delete(`/painel/lotes/${removing.id}`, {
+                        router.delete(`/organizadores/lotes/${removing.id}`, {
                             preserveScroll: true,
                             onFinish: () => setRemoving(null),
                         });

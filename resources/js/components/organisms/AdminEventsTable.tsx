@@ -69,7 +69,7 @@ export function AdminEventsTable({
             Nenhum evento ainda.{' '}
             {editable && (
                 <Link
-                    href="/painel/eventos/novo"
+                    href="/organizadores/eventos/novo"
                     className="font-semibold text-accent-text hover:underline"
                 >
                     Criar o primeiro
@@ -86,7 +86,7 @@ export function AdminEventsTable({
                         key={e.id}
                         href={
                             editable
-                                ? `/painel/eventos/${e.id}/editar`
+                                ? `/organizadores/eventos/${e.id}/editar`
                                 : `/e/${e.slug}`
                         }
                         title={e.title}
@@ -183,7 +183,7 @@ export function AdminEventsTable({
                                                 variant="ghost"
                                             >
                                                 <Link
-                                                    href={`/painel/eventos/${e.id}/editar`}
+                                                    href={`/organizadores/eventos/${e.id}/editar`}
                                                 >
                                                     Editar
                                                 </Link>
@@ -239,7 +239,7 @@ export function AdminEventsTable({
                 confirmLabel="Excluir"
                 onConfirm={() => {
                     if (removing) {
-                        router.delete(`/painel/eventos/${removing.id}`);
+                        router.delete(`/organizadores/eventos/${removing.id}`);
                     }
 
                     setRemoving(null);
