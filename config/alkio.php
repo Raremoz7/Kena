@@ -46,24 +46,25 @@ return [
         'sitemap' => false,
     ],
 
-    // Módulos do Alkio (SEO, analytics, blog...) ligados no menu do superadmin.
-    // Search Console e Content AI só com as chaves no .env.
+    // Módulos do Alkio (SEO, analytics, blog...) ligados só os que funcionam sem o site público
+    // (mídia, SEO, Lighthouse, auditoria). Search Console e Content AI só com
+    // as chaves no .env. O resto liga quando o site do Kena for conectado.
     'modules' => [
-        'site_settings' => true,
-        'blog' => true,
-        'portfolio' => true,
-        'page_builder' => true,
-        'leads' => true,
+        'site_settings' => false,
+        'blog' => false,
+        'portfolio' => false,
+        'page_builder' => false,
+        'leads' => false,
         'media' => true,
-        'analytics' => true,
-        'ab_testing' => true,
-        'popups' => true,
-        'heatmaps' => true,
+        'analytics' => false,
+        'ab_testing' => false,
+        'popups' => false,
+        'heatmaps' => false,
         'seo_hub' => true,
         'lighthouse' => true,
         'gsc' => env('GSC_SITE_URL') !== null,
         'content_ai' => env('ALKIO_AI_KEY') !== null,
-        'geo' => true,
+        'geo' => false,
         'audit' => true,
     ],
 
