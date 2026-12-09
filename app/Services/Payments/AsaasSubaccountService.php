@@ -52,9 +52,11 @@ class AsaasSubaccountService
         }
 
         $token = Str::random(48);
-        $body = $data + [
+        $site = self::siteUrl();
+        $body = $data + ($site !== null ? [
             // O Asaas só aceita devolver o comprador (callback) a um endereço do site cadastrado.
-            'site' => rtrim((string) config('app.url'), '/'),
+            'site' => $site,
+        ] : []) + [
             'webhooks' => [[
                 'name' => 'Kena',
                 'url' => config('kena.asaas.webhook_url') ?: url('/webhooks/asaas'),
@@ -158,5 +160,15 @@ class AsaasSubaccountService
             'REJECTED' => AsaasAccount::STATUS_REJECTED,
             default => AsaasAccount::STATUS_PENDING,
         };
+    }
+
+    /** Endereço público (https) do Kena para cadastrar como site da subconta; null em ambiente local. */
+    public static function siteUrl(): ?string
+    {
+        $url = rtrim((string) config('app.url'), '/');
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        $local = $host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.test');
+
+        return str_starts_with($url, 'https://') && ! $local ? $url : null;
     }
 }

@@ -147,4 +147,39 @@ class AsaasCardTest extends TestCase
         $this->assertSame(Order::STATUS_CANCELLED, Order::firstOrFail()->status);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && str_ends_with($request->url(), '/v3/payments/pay_card'));
     }
+
+    public function test_card_still_opens_without_callback_when_the_subaccount_has_no_site(): void
+    {
+        $calls = 0;
+        Http::fake(function (Request $request) use (&$calls) {
+            if (str_contains($request->url(), '/v3/customers')) {
+                return Http::response($request->method() === 'GET' ? ['data' => []] : ['id' => 'cus_1']);
+            }
+            $calls++;
+            if (isset($request['callback'])) {
+                return Http::response(['errors' => [['code' => 'invalid_object', 'description' => 'Não há nenhum domínio configurado em sua conta.']]], 400);
+            }
+
+            return Http::response(['id' => 'pay_card', 'status' => 'PENDING', 'invoiceUrl' => 'https://sandbox.asaas.com/i/pay_card']);
+        });
+        $session = $this->makeSession(1, 10000);
+        $buyer = User::factory()->create(['cpf' => '52998224725']);
+        $reservation = app(SeatReservationService::class)->hold($session, $buyer, $this->availableSeatIds($session, 1));
+
+        $this->actingAs($buyer)->postJson(route('checkout.pay', $reservation), ['method' => 'card'])
+            ->assertOk()
+            ->assertJsonPath('cardRedirect', 'https://sandbox.asaas.com/i/pay_card');
+        $this->assertSame(2, $calls);
+    }
+
+    public function test_site_is_only_registered_for_a_public_https_url(): void
+    {
+        config(['app.url' => 'https://kena.somo.tec.br/']);
+        $this->assertSame('https://kena.somo.tec.br', \App\Services\Payments\AsaasSubaccountService::siteUrl());
+
+        foreach (['http://localhost', 'https://kena.test', 'http://kena.somo.tec.br'] as $url) {
+            config(['app.url' => $url]);
+            $this->assertNull(\App\Services\Payments\AsaasSubaccountService::siteUrl(), $url);
+        }
+    }
 }

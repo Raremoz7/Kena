@@ -39,7 +39,18 @@ class AsaasGateway implements PaymentGateway
                 'autoRedirect' => true,
             ];
 
-            $payment = $client->post('/v3/payments', $body);
+            try {
+                $payment = $client->post('/v3/payments', $body);
+            } catch (PaymentException $e) {
+                // Subconta sem site cadastrado: o Asaas recusa o retorno automático.
+                // Cobra sem ele (o comprador volta pelo link da fatura) e avisa o time.
+                if (! str_contains(mb_strtolower($e->getMessage()), 'domínio')) {
+                    throw $e;
+                }
+                Log::warning('Asaas: subconta sem site cadastrado; cartão segue sem retorno automático.', ['conta' => $account->id]);
+                unset($body['callback']);
+                $payment = $client->post('/v3/payments', $body);
+            }
         } catch (PaymentException $e) {
             Log::warning('Asaas: falha ao criar a cobrança do cartão.', ['pedido' => $order->id, 'erro' => $e->getMessage()]);
 
