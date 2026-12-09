@@ -8,6 +8,7 @@ use App\Http\Controllers\SuperAdmin\ImpersonationController;
 use App\Models\MercadoPagoAccount;
 use App\Models\PanelUser;
 use App\Services\Payments\MercadoPagoOAuth;
+use App\Support\MercadoPagoSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -87,7 +88,9 @@ class MercadoPagoConnectController extends Controller
 
         MercadoPagoAccount::connected()->update(['disconnected_at' => now()]);
 
-        return $this->back('success', 'Conta do Mercado Pago desconectada. Novas vendas ficam bloqueadas até conectar outra.');
+        return $this->back('success', MercadoPagoSettings::usesLegacyCredentials()
+            ? 'Conta do Mercado Pago desconectada. As vendas novas voltam para a conta configurada no servidor.'
+            : 'Conta do Mercado Pago desconectada. Novas vendas ficam bloqueadas até conectar outra.');
     }
 
     private function ensureEnabled(): void

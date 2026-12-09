@@ -42,6 +42,19 @@ class WebhookSignatureTest extends TestCase
         $this->assertDatabaseHas('webhook_events', ['gateway_event_id' => 'evt-1']);
     }
 
+    public function test_accepts_signature_from_the_oauth_application_secret(): void
+    {
+        config(['kena.mercadopago.oauth.webhook_secret' => 'oauth-secret']);
+        $v1 = hash_hmac('sha256', 'id:abc123;request-id:req-9;ts:9;', 'oauth-secret');
+
+        $this->postJson('/webhooks/mercadopago',
+            ['type' => 'payment', 'id' => 'evt-9', 'data' => ['id' => 'ABC123']],
+            ['x-signature' => "ts=9,v1={$v1}", 'x-request-id' => 'req-9'],
+        )->assertNoContent();
+
+        $this->assertDatabaseHas('webhook_events', ['gateway_event_id' => 'evt-9']);
+    }
+
     public function test_no_secret_skips_verification(): void
     {
         config(['kena.mercadopago.webhook_secret' => null]);

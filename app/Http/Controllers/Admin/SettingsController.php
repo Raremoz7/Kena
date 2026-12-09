@@ -225,6 +225,8 @@ class SettingsController extends Controller
             'disconnectUrl' => route('admin.settings.mp.disconnect'),
             'flash' => session('mp_oauth'),
             'blocked' => $impersonating,
+            'legacy' => ! $platform && MercadoPagoSettings::usesLegacyCredentials(),
+            'legacyFallback' => ! $platform && MercadoPagoSettings::ownsLegacyCredentials() && filled(MercadoPagoSettings::legacyAccessToken()),
             'account' => $account === null ? null : [
                 'needsReconnect' => $account->needsReconnect(),
                 'nickname' => $account->nickname,

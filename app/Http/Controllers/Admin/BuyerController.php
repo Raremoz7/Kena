@@ -83,12 +83,11 @@ class BuyerController extends Controller
     }
 
     /**
-     * Conta de comprador é da plataforma, não de um organizador: um organizador
-     * novo só vê quem já fez pedido com ele (Order filtra pela organização).
-     * A organização principal continua vendo todas as contas, como antes do
-     * multi-tenant (inclusive as sem pedido, que é onde costuma ficar o CPF
-     * preso em conta errada). Quando o OAuth for ligado e outros organizadores
-     * venderem, essa visão completa deve ir para o /admin.
+     * Conta de comprador é da plataforma, não de um organizador: cada
+     * organizador só vê quem já fez pedido com ele (Order filtra pela
+     * organização). A organização principal também vê as contas que ainda não
+     * fizeram pedido com ninguém (é onde costuma ficar o CPF preso em conta
+     * errada), mas não quem só comprou de outro organizador.
      *
      * @return Builder<User>
      */
@@ -96,8 +95,14 @@ class BuyerController extends Controller
     {
         $query = User::query();
         $id = CurrentOrganization::id();
+        if ($id === null) {
+            return $query;
+        }
 
-        return $id !== null && $id !== Organization::DEFAULT_ID ? $query->whereHas('orders') : $query;
+        return $query->where(fn (Builder $q) => $q->whereHas('orders')
+            ->when($id === Organization::DEFAULT_ID, fn (Builder $q) => $q->orWhereNotExists(
+                fn ($orders) => $orders->selectRaw('1')->from('orders')->whereColumn('orders.user_id', 'users.id'),
+            )));
     }
 
     /** Só os 3 últimos dígitos: 52998224725 -> •••.•••.••7-25. */

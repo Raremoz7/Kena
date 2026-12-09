@@ -82,6 +82,13 @@ type MpOauth =
           flash: { type: 'success' | 'error'; message: string } | null;
           /** Super admin no "entrar como": não conecta pela organização. */
           blocked: boolean;
+          /**
+           * Organização principal sem conta conectada: vende pela conta do
+           * Mercado Pago configurada no servidor.
+           */
+          legacy: boolean;
+          /** Desconectar volta para a conta do servidor (organização principal). */
+          legacyFallback: boolean;
           account: MpOauthAccount | null;
       };
 
@@ -210,7 +217,9 @@ function MercadoPagoConnection({
     function disconnect() {
         if (
             !window.confirm(
-                'Desconectar a conta? Novas vendas ficam bloqueadas até conectar outra.',
+                oauth.legacyFallback
+                    ? 'Desconectar a conta? As vendas novas voltam para a conta do Mercado Pago configurada no servidor.'
+                    : 'Desconectar a conta? Novas vendas ficam bloqueadas até conectar outra.',
             )
         ) {
             return;
@@ -296,14 +305,18 @@ function MercadoPagoConnection({
             ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="min-w-0 font-body text-sm text-muted-foreground">
-                        {oauth.configured
-                            ? 'Conecte a conta do Mercado Pago que vai receber as vendas.'
-                            : 'Faltam o Client ID e o Client Secret da aplicação no servidor (.env).'}
+                        {oauth.legacy
+                            ? 'As vendas já caem na conta do Mercado Pago configurada no servidor. Se conectar outra conta aqui, ela passa a receber as vendas novas.'
+                            : oauth.configured
+                              ? 'Conecte a conta do Mercado Pago que vai receber as vendas.'
+                              : 'Faltam o Client ID e o Client Secret da aplicação no servidor (.env).'}
                     </p>
                     {oauth.configured && !oauth.blocked && (
                         <Button asChild size="sm">
                             <a href={oauth.connectUrl}>
-                                Conectar com Mercado Pago
+                                {oauth.legacy
+                                    ? 'Conectar outra conta'
+                                    : 'Conectar com Mercado Pago'}
                             </a>
                         </Button>
                     )}
@@ -482,7 +495,11 @@ export default function Settings({
                         {mpOauth.enabled && !platform && (
                             <ChecklistItem
                                 done={setup.mpAccessToken && setup.mpPublicKey}
-                                label="Mercado Pago — conta conectada"
+                                label={
+                                    mpOauth.legacy
+                                        ? 'Mercado Pago — vendas pela conta configurada no servidor'
+                                        : 'Mercado Pago — conta conectada'
+                                }
                             />
                         )}
                         {mpOauth.enabled && platform && (

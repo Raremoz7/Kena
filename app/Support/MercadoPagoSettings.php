@@ -11,13 +11,15 @@ use App\Services\Payments\MercadoPagoOAuth;
 /**
  * Credenciais efetivas do Mercado Pago.
  *
- * OAuth desligado (padrão): o que foi salvo no painel (Setting, encriptado) tem
- * prioridade; cai para config/.env quando não há valor salvo. Essa credencial é
- * da conta do Mercado Pago da organização principal (a de antes do multi-tenant)
- * e vale SÓ para ela: outra organização não recebe token, senão a venda dela
- * cairia na conta de outra pessoa.
- * OAuth ligado: vale a conta conectada da organização dona do evento; sem
- * conta, não há credencial.
+ * Credencial do servidor: o que foi salvo no painel (Setting, encriptado) tem
+ * prioridade; cai para config/.env quando não há valor salvo. Ela é da conta do
+ * Mercado Pago da organização principal (a de antes do multi-tenant) e vale SÓ
+ * para ela: outra organização não recebe token, senão a venda dela cairia na
+ * conta de outra pessoa.
+ * OAuth ligado: vale a conta conectada da organização dona do evento. A
+ * principal continua na credencial do servidor enquanto não conectar uma conta
+ * própria (exceção mantida de propósito: as vendas dela não param ao ligar o
+ * OAuth). As demais, sem conta conectada, não têm credencial.
  *
  * $organizationId null = organização do painel ou, fora dele, a principal.
  */
@@ -26,13 +28,39 @@ final class MercadoPagoSettings
     /** Token para vendas novas da organização. */
     public static function accessToken(?int $organizationId = null): ?string
     {
-        if (MercadoPagoOAuth::enabled()) {
-            $account = MercadoPagoAccount::forOrganization($organizationId);
+        if (self::usesLegacyCredentials($organizationId)) {
+            return self::legacyAccessToken();
+        }
+        if (! MercadoPagoOAuth::enabled()) {
+            return null;
+        }
+        $account = MercadoPagoAccount::forOrganization($organizationId);
 
-            return $account !== null ? app(MercadoPagoOAuth::class)->freshToken($account) : null;
+        return $account !== null ? app(MercadoPagoOAuth::class)->freshToken($account) : null;
+    }
+
+    /**
+     * A organização vende pela credencial do servidor (.env/painel)? Só a
+     * principal: sempre com OAuth desligado e, com ele ligado, enquanto não
+     * tiver conta conectada e a credencial do servidor existir.
+     */
+    public static function usesLegacyCredentials(?int $organizationId = null): bool
+    {
+        if (! self::ownsLegacyCredentials($organizationId)) {
+            return false;
+        }
+        if (! MercadoPagoOAuth::enabled()) {
+            return true;
         }
 
-        return self::ownsLegacyCredentials($organizationId) ? self::resolve('mp_access_token', 'access_token') : null;
+        return filled(self::legacyAccessToken())
+            && MercadoPagoAccount::forOrganization($organizationId) === null;
+    }
+
+    /** Token da credencial do servidor (painel da plataforma ou .env). */
+    public static function legacyAccessToken(): ?string
+    {
+        return self::resolve('mp_access_token', 'access_token');
     }
 
     /** Com OAuth desligado, só a organização principal usa a credencial salva. */
@@ -62,48 +90,65 @@ final class MercadoPagoSettings
             // plataforma, então consulta e estorno continuam nela (não na conta
             // que o organizador conectou depois).
             if ($payment !== null) {
-                return self::resolve('mp_access_token', 'access_token');
+                return self::legacyAccessToken();
             }
         }
 
         // OAuth desligado: todo pagamento já criado usou a credencial salva
         // (só a organização principal vende assim), então consulta e estorno nela.
-        return MercadoPagoOAuth::enabled() ? self::accessToken() : self::resolve('mp_access_token', 'access_token');
+        return MercadoPagoOAuth::enabled() ? self::accessToken() : self::legacyAccessToken();
     }
 
     /** Para telas: há token? Nunca dispara a renovação (que pode falhar). */
     public static function hasAccessToken(?int $organizationId = null): bool
     {
-        if (MercadoPagoOAuth::enabled()) {
-            $account = MercadoPagoAccount::forOrganization($organizationId);
-
-            return $account !== null && $account->isUsable();
+        if (self::usesLegacyCredentials($organizationId)) {
+            return filled(self::legacyAccessToken());
         }
+        if (! MercadoPagoOAuth::enabled()) {
+            return false;
+        }
+        $account = MercadoPagoAccount::forOrganization($organizationId);
 
-        return self::ownsLegacyCredentials($organizationId) && filled(self::resolve('mp_access_token', 'access_token'));
+        return $account !== null && $account->isUsable();
     }
 
     /** Há alguma credencial para operar (reconciliação em segundo plano)? */
     public static function anyCredentials(): bool
     {
-        return MercadoPagoOAuth::enabled()
-            ? MercadoPagoAccount::withoutGlobalScopes()->exists()
-            : filled(self::resolve('mp_access_token', 'access_token'));
+        return filled(self::legacyAccessToken())
+            || (MercadoPagoOAuth::enabled() && MercadoPagoAccount::withoutGlobalScopes()->exists());
     }
 
-    /** Conta que recebe as vendas novas da organização (null com OAuth desligado). */
+    /** Conta OAuth que recebe as vendas novas da organização (null = credencial do servidor ou nenhuma). */
     public static function currentAccountId(?int $organizationId = null): ?int
     {
-        return MercadoPagoOAuth::enabled() ? MercadoPagoAccount::forOrganization($organizationId)?->id : null;
+        return MercadoPagoOAuth::enabled() && ! self::usesLegacyCredentials($organizationId)
+            ? MercadoPagoAccount::forOrganization($organizationId)?->id
+            : null;
     }
 
     public static function publicKey(?int $organizationId = null): ?string
     {
-        if (MercadoPagoOAuth::enabled()) {
-            return MercadoPagoAccount::forOrganization($organizationId)?->public_key;
+        if (self::usesLegacyCredentials($organizationId)) {
+            return self::resolve('mp_public_key', 'public_key');
         }
 
-        return self::ownsLegacyCredentials($organizationId) ? self::resolve('mp_public_key', 'public_key') : null;
+        return MercadoPagoOAuth::enabled() ? MercadoPagoAccount::forOrganization($organizationId)?->public_key : null;
+    }
+
+    /**
+     * Segredos aceitos na assinatura do webhook: o principal e, se houver, o
+     * da aplicação do OAuth (quando ela é outra aplicação do Mercado Pago).
+     *
+     * @return list<string>
+     */
+    public static function webhookSecrets(): array
+    {
+        return array_values(array_filter(
+            [self::webhookSecret(), config('kena.mercadopago.oauth.webhook_secret')],
+            fn ($secret): bool => is_string($secret) && $secret !== '',
+        ));
     }
 
     public static function webhookSecret(): ?string
