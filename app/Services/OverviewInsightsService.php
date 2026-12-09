@@ -241,9 +241,9 @@ class OverviewInsightsService
             ->map(fn (Order $o): array => [
                 'id' => $o->id,
                 'reference' => (string) $o->reference,
-                'buyer' => (string) $o->user?->name,
-                'email' => (string) $o->user?->email,
-                'gallery' => (string) ($o->photoGallery?->event?->title ?? 'Galeria removida'),
+                'buyer' => $o->user->name,
+                'email' => $o->user->email,
+                'gallery' => (string) ($o->photoGallery?->event->title ?? 'Galeria removida'),
                 'paidAt' => ($o->paid_at ?? $o->created_at)
                     ?->copy()->setTimezone((string) config('app.timezone'))->format('d/m/Y H:i'),
                 'total' => (int) $o->total_cents / 100,
@@ -287,7 +287,7 @@ class OverviewInsightsService
     /**
      * Datas no fuso do app (os gráficos são por hora local).
      *
-     * @param  Collection<int, CarbonInterface>  $dates
+     * @param  Collection<int, covariant CarbonInterface>  $dates
      * @return Collection<int, Carbon>
      */
     private function localTimes(Collection $dates): Collection
