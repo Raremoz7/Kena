@@ -141,8 +141,8 @@ class PhotoFaceRecognitionTest extends TestCase
         app(FaceMatcher::class)->match($this->gallery);
 
         $this->actingAs($this->panel, 'painel');
-        $this->delete("/painel/fotos/pessoas/{$ana->id}/fotos/{$p2->id}")->assertRedirect();
-        $this->post("/painel/fotos/pessoas/{$ana->id}/fotos", ['photo_ids' => [$p3->id]])->assertRedirect();
+        $this->delete("/organizadores/fotos/pessoas/{$ana->id}/fotos/{$p2->id}")->assertRedirect();
+        $this->post("/organizadores/fotos/pessoas/{$ana->id}/fotos", ['photo_ids' => [$p3->id]])->assertRedirect();
 
         app(FaceMatcher::class)->match($this->gallery);
 
@@ -160,8 +160,8 @@ class PhotoFaceRecognitionTest extends TestCase
         app(FaceMatcher::class)->match($this->gallery);
 
         $this->actingAs($this->panel, 'painel');
-        $this->post("/painel/fotos/rostos/{$f1->id}/confirmar")->assertRedirect();
-        $this->post("/painel/fotos/rostos/{$f2->id}/recusar")->assertRedirect();
+        $this->post("/organizadores/fotos/rostos/{$f1->id}/confirmar")->assertRedirect();
+        $this->post("/organizadores/fotos/rostos/{$f2->id}/recusar")->assertRedirect();
 
         $this->assertSame([[$p1->id, 'manual']], $this->tagged($ana));
         $this->assertSame(PhotoFace::REJECTED, $f2->fresh()->status);
@@ -183,7 +183,7 @@ class PhotoFaceRecognitionTest extends TestCase
         app(FaceMatcher::class)->match($this->gallery);
 
         $this->actingAs($this->panel, 'painel')
-            ->get("/painel/fotos/{$this->event->id}/pessoas/{$ana->id}")
+            ->get("/organizadores/fotos/{$this->event->id}/pessoas/{$ana->id}")
             ->assertInertia(fn (AssertableInertia $p) => $p
                 ->component('admin/photo-person')
                 ->where('person.name', 'Ana')
@@ -195,7 +195,7 @@ class PhotoFaceRecognitionTest extends TestCase
                 ->has('others.data', 2));
 
         $this->actingAs($this->panel, 'painel')
-            ->get("/painel/fotos/{$this->event->id}/pessoas")
+            ->get("/organizadores/fotos/{$this->event->id}/pessoas")
             ->assertInertia(fn (AssertableInertia $p) => $p
                 ->where('people.0.photoCount', 1)
                 ->where('people.0.suggestionCount', 1));
@@ -214,13 +214,13 @@ class PhotoFaceRecognitionTest extends TestCase
         ]);
 
         $this->actingAs($this->panel, 'painel')
-            ->post("/painel/fotos/pessoas/{$ana->id}/fotos", ['photo_ids' => [$foreign->id]])
+            ->post("/organizadores/fotos/pessoas/{$ana->id}/fotos", ['photo_ids' => [$foreign->id]])
             ->assertSessionHasErrors('photo_ids.0');
     }
 
     public function test_settings_save_several_drive_folders_and_the_faces_folder(): void
     {
-        $this->actingAs($this->panel, 'painel')->put("/painel/fotos/{$this->event->id}", [
+        $this->actingAs($this->panel, 'painel')->put("/organizadores/fotos/{$this->event->id}", [
             'description' => '',
             'tiers' => [['min_qty' => 1, 'price' => '35']],
             'drive_folders' => [
@@ -236,7 +236,7 @@ class PhotoFaceRecognitionTest extends TestCase
         $this->assertSame('18ObgEz5BqJy3sZQTWqPVyiFXVYb_fOT2', $g->drive_folder);
         $this->assertSame('1iHOmPyXL6mn1GnM6zG6i6kTfUBVqoFr0', $g->faces_folder);
 
-        $this->actingAs($this->panel, 'painel')->get("/painel/fotos/{$this->event->id}")
+        $this->actingAs($this->panel, 'painel')->get("/organizadores/fotos/{$this->event->id}")
             ->assertInertia(fn (AssertableInertia $p) => $p
                 ->has('form.driveFolders', 2)
                 ->where('faces.hasFolder', true));
@@ -245,7 +245,7 @@ class PhotoFaceRecognitionTest extends TestCase
     public function test_recognize_needs_the_engine_and_a_faces_folder(): void
     {
         Queue::fake();
-        $url = "/painel/fotos/{$this->event->id}/reconhecer-rostos";
+        $url = "/organizadores/fotos/{$this->event->id}/reconhecer-rostos";
         $this->actingAs($this->panel, 'painel');
 
         // Sem o motor instalado.
@@ -303,12 +303,12 @@ class PhotoFaceRecognitionTest extends TestCase
         [$a, $b, $c] = $this->unknownTrio();
 
         $this->actingAs($this->panel, 'painel')
-            ->get("/painel/fotos/{$this->event->id}/pessoas")
+            ->get("/organizadores/fotos/{$this->event->id}/pessoas")
             ->assertInertia(fn (AssertableInertia $p) => $p
                 ->has('unknownGroups', 1)
                 ->where('unknownGroups.0.photoCount', 3));
 
-        $this->post("/painel/fotos/{$this->event->id}/desconhecidos/1/nomear", ['name' => ' Professora '])
+        $this->post("/organizadores/fotos/{$this->event->id}/desconhecidos/1/nomear", ['name' => ' Professora '])
             ->assertSessionHasNoErrors()->assertRedirect();
 
         $teacher = PhotoPerson::where('name', 'Professora')->firstOrFail();
@@ -327,7 +327,7 @@ class PhotoFaceRecognitionTest extends TestCase
         $ana = PhotoPerson::where('name', 'Ana')->firstOrFail();
 
         $this->actingAs($this->panel, 'painel')
-            ->post("/painel/fotos/{$this->event->id}/desconhecidos/1/nomear", ['name' => 'ana'])
+            ->post("/organizadores/fotos/{$this->event->id}/desconhecidos/1/nomear", ['name' => 'ana'])
             ->assertRedirect();
         $this->assertSame(1, PhotoPerson::where('photo_gallery_id', $this->gallery->id)->count());
         $this->assertContains([$a->id, 'manual'], $this->tagged($ana));
@@ -340,12 +340,12 @@ class PhotoFaceRecognitionTest extends TestCase
         app(FaceMatcher::class)->match($this->gallery);
         $this->assertSame(1, app(FaceClusterer::class)->cluster($this->gallery));
 
-        $this->post("/painel/fotos/{$this->event->id}/desconhecidos/1/ignorar")->assertRedirect();
+        $this->post("/organizadores/fotos/{$this->event->id}/desconhecidos/1/ignorar")->assertRedirect();
         app(FaceMatcher::class)->match($this->gallery);
         $this->assertSame(0, app(FaceClusterer::class)->cluster($this->gallery));
         $this->assertSame(2, PhotoFace::where('status', PhotoFace::IGNORED)->count());
 
-        $this->post("/painel/fotos/{$this->event->id}/desconhecidos/1/ignorar")->assertNotFound();
+        $this->post("/organizadores/fotos/{$this->event->id}/desconhecidos/1/ignorar")->assertNotFound();
     }
 
     public function test_certain_faces_become_extra_references_for_the_rest(): void

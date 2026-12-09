@@ -137,7 +137,7 @@ export default function OrganizerSignup() {
                         <p className="text-center font-body text-sm text-muted-foreground">
                             Já tem conta?{' '}
                             <Link
-                                href="/painel/login"
+                                href="/organizadores/login"
                                 className="font-medium text-accent-text underline-offset-4 hover:underline"
                             >
                                 Entrar no painel

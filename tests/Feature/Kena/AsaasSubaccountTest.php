@@ -78,14 +78,14 @@ class AsaasSubaccountTest extends TestCase
     {
         config(['kena.asaas.enabled' => false]);
 
-        $this->actingAs($this->organizer(), 'painel')->post('/painel/config/asaas', $this->payload())->assertNotFound();
-        $this->actingAs($this->organizer(), 'painel')->post('/painel/config/asaas/atualizar')->assertNotFound();
+        $this->actingAs($this->organizer(), 'painel')->post(route('admin.settings.asaas.store'), $this->payload())->assertNotFound();
+        $this->actingAs($this->organizer(), 'painel')->post(route('admin.settings.asaas.refresh'))->assertNotFound();
     }
 
     public function test_principal_organization_does_not_get_the_asaas_flow(): void
     {
         $this->actingAs(PanelUser::factory()->create(), 'painel')
-            ->post('/painel/config/asaas', $this->payload())
+            ->post(route('admin.settings.asaas.store'), $this->payload())
             ->assertNotFound();
     }
 
@@ -95,7 +95,7 @@ class AsaasSubaccountTest extends TestCase
         $user = $this->organizer();
 
         $this->actingAs($user, 'painel')
-            ->post('/painel/config/asaas', $this->payload())
+            ->post(route('admin.settings.asaas.store'), $this->payload())
             ->assertRedirect(route('admin.settings'))
             ->assertSessionHas('asaas.type', 'success');
 
@@ -132,9 +132,9 @@ class AsaasSubaccountTest extends TestCase
     {
         $this->fakeAsaas();
         $user = $this->organizer();
-        $this->actingAs($user, 'painel')->post('/painel/config/asaas', $this->payload());
+        $this->actingAs($user, 'painel')->post(route('admin.settings.asaas.store'), $this->payload());
 
-        $response = $this->actingAs($user, 'painel')->get('/painel/config')
+        $response = $this->actingAs($user, 'painel')->get(route('admin.settings'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('asaas.enabled', true)
@@ -147,7 +147,7 @@ class AsaasSubaccountTest extends TestCase
         Http::fake();
 
         $this->actingAs($this->organizer(), 'painel')
-            ->post('/painel/config/asaas', $this->payload(['cpf_cnpj' => '11222333000199', 'company_type' => '']))
+            ->post(route('admin.settings.asaas.store'), $this->payload(['cpf_cnpj' => '11222333000199', 'company_type' => '']))
             ->assertSessionHasErrors(['cpf_cnpj', 'company_type']);
 
         $this->assertSame(0, AsaasAccount::withoutGlobalScopes()->count());
@@ -159,7 +159,7 @@ class AsaasSubaccountTest extends TestCase
         Http::fake(['*/v3/accounts' => Http::response(['errors' => [['code' => 'invalid_object', 'description' => 'O CNPJ já está em uso.']]], 400)]);
 
         $this->actingAs($this->organizer(), 'painel')
-            ->post('/painel/config/asaas', $this->payload())
+            ->post(route('admin.settings.asaas.store'), $this->payload())
             ->assertSessionHas('asaas', ['type' => 'error', 'message' => 'O CNPJ já está em uso.']);
 
         $this->assertSame(0, AsaasAccount::withoutGlobalScopes()->count());
@@ -169,10 +169,10 @@ class AsaasSubaccountTest extends TestCase
     {
         $this->fakeAsaas();
         $user = $this->organizer();
-        $this->actingAs($user, 'painel')->post('/painel/config/asaas', $this->payload());
+        $this->actingAs($user, 'painel')->post(route('admin.settings.asaas.store'), $this->payload());
 
         $this->general = 'APPROVED';
-        $this->actingAs($user, 'painel')->post('/painel/config/asaas/atualizar')->assertRedirect(route('admin.settings'));
+        $this->actingAs($user, 'painel')->post(route('admin.settings.asaas.refresh'))->assertRedirect(route('admin.settings'));
 
         $account = AsaasAccount::withoutGlobalScopes()->firstOrFail();
         $this->assertSame(AsaasAccount::STATUS_ACTIVE, $account->status);
@@ -183,8 +183,8 @@ class AsaasSubaccountTest extends TestCase
     {
         $this->fakeAsaas();
         $user = $this->organizer();
-        $this->actingAs($user, 'painel')->post('/painel/config/asaas', $this->payload());
-        $this->actingAs($user, 'painel')->post('/painel/config/asaas', $this->payload())
+        $this->actingAs($user, 'painel')->post(route('admin.settings.asaas.store'), $this->payload());
+        $this->actingAs($user, 'painel')->post(route('admin.settings.asaas.store'), $this->payload())
             ->assertSessionHas('asaas.type', 'error');
 
         $this->assertSame(1, AsaasAccount::withoutGlobalScopes()->count());
@@ -195,7 +195,7 @@ class AsaasSubaccountTest extends TestCase
         $this->general = 'APPROVED';
         $this->fakeAsaas();
         $user = $this->organizer();
-        $this->actingAs($user, 'painel')->post('/painel/config/asaas', $this->payload());
+        $this->actingAs($user, 'painel')->post(route('admin.settings.asaas.store'), $this->payload());
 
         $this->assertSame(Organization::PROVIDER_MERCADOPAGO, Organization::findOrFail($user->organization_id)->payment_provider);
     }

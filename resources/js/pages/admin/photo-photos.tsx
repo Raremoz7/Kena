@@ -717,7 +717,7 @@ function PhotoTags({
                         aria-label={`Tirar ${t.name} desta foto`}
                         onClick={() =>
                             router.delete(
-                                `/painel/fotos/pessoas/${t.id}/fotos/${photoId}`,
+                                `/organizadores/fotos/pessoas/${t.id}/fotos/${photoId}`,
                                 { preserveScroll: true },
                             )
                         }
@@ -820,7 +820,7 @@ function EmptyImport({
     if (!ready) {
         return (
             <Button asChild>
-                <Link href={`/painel/fotos/${eventId}`}>
+                <Link href={`/organizadores/fotos/${eventId}`}>
                     <Icon name="settings" size={16} /> Configurar a pasta do
                     Drive
                 </Link>
@@ -835,7 +835,7 @@ function EmptyImport({
                 disabled={starting}
                 onClick={() =>
                     router.post(
-                        `/painel/fotos/${eventId}/importar-drive`,
+                        `/organizadores/fotos/${eventId}/importar-drive`,
                         {},
                         {
                             preserveScroll: true,
@@ -905,7 +905,7 @@ export default function PhotoPhotos({
     hideUntagged: boolean;
     totalCount: number;
 }) {
-    const base = `/painel/fotos/${shell.event.id}/galeria`;
+    const base = `/organizadores/fotos/${shell.event.id}/galeria`;
     const running = isRunning(drive);
     const [savingHidden, setSavingHidden] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -1005,7 +1005,7 @@ export default function PhotoPhotos({
             })),
         };
 
-        router.post(`/painel/fotos/${shell.event.id}/marcar-pares`, body, {
+        router.post(`/organizadores/fotos/${shell.event.id}/marcar-pares`, body, {
             preserveScroll: true,
             onStart: () => setTagging(true),
             onSuccess: () => {
@@ -1014,7 +1014,7 @@ export default function PhotoPhotos({
                     label: 'Desfazer',
                     onClick: () =>
                         router.post(
-                            `/painel/fotos/${shell.event.id}/desfazer-pares`,
+                            `/organizadores/fotos/${shell.event.id}/desfazer-pares`,
                             body,
                             {
                                 preserveScroll: true,
@@ -1075,7 +1075,7 @@ export default function PhotoPhotos({
 
     function setHidden(photo: PhotoRow, hidden: boolean) {
         router.put(
-            `/painel/fotos/foto/${photo.id}/venda`,
+            `/organizadores/fotos/foto/${photo.id}/venda`,
             { hidden },
             {
                 preserveScroll: true,
@@ -1144,7 +1144,7 @@ export default function PhotoPhotos({
 
     function toggleUntagged() {
         router.put(
-            `/painel/fotos/${shell.event.id}/outras-fotos`,
+            `/organizadores/fotos/${shell.event.id}/outras-fotos`,
             { hidden: !hideUntagged },
             {
                 preserveScroll: true,

@@ -39,7 +39,7 @@ export default function AdminBuyers({ buyers, search }: BuyersPageProps) {
     function submitSearch(e: React.FormEvent) {
         e.preventDefault();
         const busca = query.trim();
-        router.get('/painel/compradores', busca ? { busca } : {}, {
+        router.get('/organizadores/compradores', busca ? { busca } : {}, {
             preserveState: true,
             preserveScroll: true,
         });
@@ -104,7 +104,7 @@ export default function AdminBuyers({ buyers, search }: BuyersPageProps) {
                             variant="ghost"
                             onClick={() => {
                                 setQuery('');
-                                router.get('/painel/compradores');
+                                router.get('/organizadores/compradores');
                             }}
                         >
                             Limpar
@@ -208,7 +208,7 @@ export default function AdminBuyers({ buyers, search }: BuyersPageProps) {
                 onConfirm={() => {
                     if (unlinking) {
                         router.delete(
-                            `/painel/compradores/${unlinking.id}/cpf`,
+                            `/organizadores/compradores/${unlinking.id}/cpf`,
                             {
                                 preserveScroll: true,
                             },

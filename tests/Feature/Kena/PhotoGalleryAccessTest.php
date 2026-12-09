@@ -249,12 +249,12 @@ class PhotoGalleryAccessTest extends TestCase
     {
         $admin = PanelUser::factory()->create();
         $this->actingAs($admin, 'painel')
-            ->put("/painel/fotos/{$this->gallery->event_id}/outras-fotos", ['hidden' => true])
+            ->put("/organizadores/fotos/{$this->gallery->event_id}/outras-fotos", ['hidden' => true])
             ->assertRedirect();
         $this->assertTrue($this->gallery->fresh()->hide_untagged);
 
         $this->actingAs($admin, 'painel')
-            ->put("/painel/fotos/{$this->gallery->event_id}/outras-fotos", ['hidden' => false]);
+            ->put("/organizadores/fotos/{$this->gallery->event_id}/outras-fotos", ['hidden' => false]);
         $this->assertFalse($this->gallery->fresh()->hide_untagged);
     }
 

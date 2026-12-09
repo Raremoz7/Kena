@@ -65,19 +65,19 @@ function sessionLinks(id: number): {
         {
             label: 'Assentos',
             description: 'Bloquear ou liberar lugares',
-            href: `/painel/sessoes/${id}/assentos`,
+            href: `/organizadores/sessoes/${id}/assentos`,
             icon: 'map-pin',
         },
         {
             label: 'Lotes',
             description: 'Preço e quantidade à venda',
-            href: `/painel/sessoes/${id}/lotes`,
+            href: `/organizadores/sessoes/${id}/lotes`,
             icon: 'ticket',
         },
         {
             label: 'Pedidos',
             description: 'Compras desta sessão',
-            href: `/painel/pedidos?session=${id}`,
+            href: `/organizadores/pedidos?session=${id}`,
             icon: 'receipt',
         },
     ];
@@ -126,9 +126,9 @@ export default function EventForm({
         e.preventDefault();
 
         if (editing && event) {
-            form.put(`/painel/eventos/${event.id}`);
+            form.put(`/organizadores/eventos/${event.id}`);
         } else {
-            form.post('/painel/eventos');
+            form.post('/organizadores/eventos');
         }
     }
 
@@ -160,7 +160,7 @@ export default function EventForm({
             <Head title={editing ? 'Editar evento' : 'Novo evento'} />
             <div className="mx-auto max-w-2xl px-4 pt-5 pb-8 sm:px-8 sm:py-8">
                 <Link
-                    href="/painel/eventos"
+                    href="/organizadores/eventos"
                     className="-ml-1 inline-flex min-h-9 items-center gap-1 font-body text-sm text-muted-foreground hover:text-foreground"
                 >
                     <Icon name="chevron-left" size={16} /> Eventos
@@ -605,7 +605,7 @@ export default function EventForm({
 
                     <FormActions>
                         <Button asChild variant="secondary">
-                            <Link href="/painel/eventos">Cancelar</Link>
+                            <Link href="/organizadores/eventos">Cancelar</Link>
                         </Button>
                         <Button type="submit" disabled={form.processing}>
                             {form.processing

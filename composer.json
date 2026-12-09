@@ -10,6 +10,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
+        "alkio/panel": "dev-main",
         "chillerlan/php-qrcode": "^6.0",
         "inertiajs/inertia-laravel": "^3.0",
         "laravel/chisel": "^0.1.0",
@@ -120,5 +121,12 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "repositories": {
+        "alkio": {
+            "type": "vcs",
+            "url": "https://github.com/Somo-tec/Alkio-standalone",
+            "no-api": true
+        }
+    }
 }

@@ -35,9 +35,9 @@ export default function VenueForm({ venue }: { venue: VenueData | null }) {
         e.preventDefault();
 
         if (editing && venue) {
-            form.put(`/painel/locais/${venue.id}`);
+            form.put(`/organizadores/locais/${venue.id}`);
         } else {
-            form.post('/painel/locais');
+            form.post('/organizadores/locais');
         }
     }
 
@@ -109,7 +109,7 @@ export default function VenueForm({ venue }: { venue: VenueData | null }) {
             <Head title={editing ? 'Editar local' : 'Novo local'} />
             <div className="mx-auto max-w-2xl px-4 pt-5 pb-8 sm:px-8 sm:py-8">
                 <Link
-                    href="/painel/locais"
+                    href="/organizadores/locais"
                     className="-ml-1 inline-flex min-h-9 items-center gap-1 font-body text-sm text-muted-foreground hover:text-foreground"
                 >
                     <Icon name="chevron-left" size={16} /> Locais
@@ -205,7 +205,7 @@ export default function VenueForm({ venue }: { venue: VenueData | null }) {
 
                     <FormActions>
                         <Button asChild variant="secondary">
-                            <Link href="/painel/locais">Cancelar</Link>
+                            <Link href="/organizadores/locais">Cancelar</Link>
                         </Button>
                         <Button type="submit" disabled={form.processing}>
                             {form.processing

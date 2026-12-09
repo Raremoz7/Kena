@@ -4,8 +4,72 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "066be270f2ef3866b03b16b36c892d45",
+    "content-hash": "423070c580fbc350286fe4a977bd6878",
     "packages": [
+        {
+            "name": "alkio/panel",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/Somo-tec/Alkio-standalone",
+                "reference": "0fc1718c0dc66ecc333eb95fdd9dadf2e78c83cb"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/Somo-tec/Alkio-standalone/zipball/0fc1718c0dc66ecc333eb95fdd9dadf2e78c83cb",
+                "reference": "0fc1718c0dc66ecc333eb95fdd9dadf2e78c83cb",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/cache": "^12.0|^13.0",
+                "illuminate/console": "^12.0|^13.0",
+                "illuminate/contracts": "^12.0|^13.0",
+                "illuminate/database": "^12.0|^13.0",
+                "illuminate/routing": "^12.0|^13.0",
+                "illuminate/support": "^12.0|^13.0",
+                "illuminate/view": "^12.0|^13.0",
+                "php": "^8.2"
+            },
+            "require-dev": {
+                "orchestra/testbench": "^10.0|^11.0",
+                "phpunit/phpunit": "^10.0|^11.0|^12.0"
+            },
+            "default-branch": true,
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Alkio\\Panel\\AlkioServiceProvider"
+                    ],
+                    "aliases": {
+                        "Alkio": "Alkio\\Panel\\Facades\\Alkio"
+                    }
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Alkio\\Panel\\": "packages/laravel/src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Alkio\\Panel\\Tests\\": "packages/laravel/tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Painel administrativo plug-and-play para qualquer site Laravel (instalável via VCS a partir da raiz do repositório; código em packages/laravel)",
+            "homepage": "https://github.com/Somo-tec/Alkio-standalone",
+            "keywords": [
+                "admin-panel",
+                "alkio",
+                "cms",
+                "laravel",
+                "seo"
+            ],
+            "time": "2026-12-09T10:08:34+00:00"
+        },
         {
             "name": "bacon/bacon-qr-code",
             "version": "v3.1.1",
@@ -10805,12 +10869,14 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "alkio/panel": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
         "php": "^8.4"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.6.0"
 }

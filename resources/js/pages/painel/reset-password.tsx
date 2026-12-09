@@ -19,7 +19,7 @@ export default function PanelResetPassword({
         <>
             <Head title={invite ? 'Criar senha' : 'Nova senha'} />
             <Form
-                action="/painel/redefinir-senha"
+                action="/organizadores/redefinir-senha"
                 method="post"
                 transform={(data) => ({ ...data, token, email, invite })}
                 resetOnSuccess={['password', 'password_confirmation']}

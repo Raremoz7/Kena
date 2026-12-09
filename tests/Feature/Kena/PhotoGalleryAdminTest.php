@@ -473,7 +473,7 @@ class PhotoGalleryAdminTest extends TestCase
         $other = PhotoPerson::create(['photo_gallery_id' => $this->gallery($this->event())->id, 'name' => 'Fora']);
 
         $this->actingAs($this->organizer(), 'painel')
-            ->post("/painel/fotos/{$event->id}/marcar-varias", [
+            ->post("/organizadores/fotos/{$event->id}/marcar-varias", [
                 'photo_ids' => [$p1->id, $p2->id],
                 'person_ids' => [$ana->id, $bia->id],
             ])->assertSessionHas('status');
@@ -482,7 +482,7 @@ class PhotoGalleryAdminTest extends TestCase
         $this->assertSame(2, $bia->photos()->count());
 
         $this->actingAs($this->organizer(), 'painel')
-            ->post("/painel/fotos/{$event->id}/marcar-varias", [
+            ->post("/organizadores/fotos/{$event->id}/marcar-varias", [
                 'photo_ids' => [$p1->id],
                 'person_ids' => [$other->id],
             ])->assertSessionHasErrors('person_ids.0');
@@ -506,7 +506,7 @@ class PhotoGalleryAdminTest extends TestCase
         $b->people()->attach($bia->id);
 
         $this->actingAs($this->organizer(), 'painel')
-            ->get("/painel/fotos/{$event->id}/galeria")
+            ->get("/organizadores/fotos/{$event->id}/galeria")
             ->assertInertia(fn ($page) => $page
                 ->where('photos.data', fn ($rows) => collect($rows)->firstWhere('id', $b->id)['suggested'] === [['id' => $ana->id, 'name' => 'Ana']]
                     && collect($rows)->firstWhere('id', $a->id)['suggested'] === []));
@@ -522,15 +522,15 @@ class PhotoGalleryAdminTest extends TestCase
         $pairs = [['photo_id' => $photo->id, 'person_id' => $ana->id]];
 
         $this->actingAs($this->organizer(), 'painel')
-            ->post("/painel/fotos/{$event->id}/marcar-pares", ['pairs' => $pairs])->assertRedirect();
+            ->post("/organizadores/fotos/{$event->id}/marcar-pares", ['pairs' => $pairs])->assertRedirect();
         $this->assertSame(1, $ana->photos()->count());
 
         $this->actingAs($this->organizer(), 'painel')
-            ->post("/painel/fotos/{$event->id}/marcar-pares", ['pairs' => [['photo_id' => $photo->id, 'person_id' => $foreign->id]]])
+            ->post("/organizadores/fotos/{$event->id}/marcar-pares", ['pairs' => [['photo_id' => $photo->id, 'person_id' => $foreign->id]]])
             ->assertSessionHasErrors('pairs.0.person_id');
 
         $this->actingAs($this->organizer(), 'painel')
-            ->post("/painel/fotos/{$event->id}/desfazer-pares", ['pairs' => $pairs])->assertRedirect();
+            ->post("/organizadores/fotos/{$event->id}/desfazer-pares", ['pairs' => $pairs])->assertRedirect();
         $this->assertSame(0, $ana->photos()->count());
     }
 
@@ -547,7 +547,7 @@ class PhotoGalleryAdminTest extends TestCase
         ]);
 
         $this->actingAs($this->organizer(), 'painel')
-            ->get("/painel/fotos/{$event->id}/privacidade")
+            ->get("/organizadores/fotos/{$event->id}/privacidade")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('admin/photo-privacy')
@@ -555,7 +555,7 @@ class PhotoGalleryAdminTest extends TestCase
                 ->has('requests', 1));
 
         $this->actingAs($this->organizer(), 'painel')
-            ->put("/painel/fotos/privacidade/{$request->id}", ['person_id' => $person->id])
+            ->put("/organizadores/fotos/privacidade/{$request->id}", ['person_id' => $person->id])
             ->assertSessionHas('status');
 
         $this->assertTrue((bool) $person->fresh()->hidden);

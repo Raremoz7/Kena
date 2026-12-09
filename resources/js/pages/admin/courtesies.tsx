@@ -71,7 +71,7 @@ function GenerateForm({
 
     function submit(e: FormEvent) {
         e.preventDefault();
-        form.post('/painel/cortesias', {
+        form.post('/organizadores/cortesias', {
             preserveScroll: true,
             onSuccess: () => onDone(),
         });
@@ -228,7 +228,7 @@ export default function AdminCourtesies({
                                 aria-label="Evento"
                                 value={eventId ?? ''}
                                 onChange={(e) =>
-                                    router.get('/painel/cortesias', {
+                                    router.get('/organizadores/cortesias', {
                                         event: e.target.value,
                                     })
                                 }
@@ -275,7 +275,7 @@ export default function AdminCourtesies({
                                             </Button>
                                             <Button asChild variant="secondary">
                                                 <a
-                                                    href={`/painel/cortesias/exportar?event=${eventId}`}
+                                                    href={`/organizadores/cortesias/exportar?event=${eventId}`}
                                                 >
                                                     Exportar planilha
                                                 </a>

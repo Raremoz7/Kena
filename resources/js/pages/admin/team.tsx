@@ -41,7 +41,7 @@ export default function AdminTeam({ members, roles }: TeamPageProps) {
 
     function invite(e: React.FormEvent) {
         e.preventDefault();
-        form.post('/painel/equipe', {
+        form.post('/organizadores/equipe', {
             preserveScroll: true,
             onSuccess: () => form.reset(),
         });
@@ -49,7 +49,7 @@ export default function AdminTeam({ members, roles }: TeamPageProps) {
 
     function changeRole(member: Member, role: string) {
         router.put(
-            `/painel/equipe/${member.id}`,
+            `/organizadores/equipe/${member.id}`,
             { role },
             { preserveScroll: true },
         );
@@ -138,7 +138,7 @@ export default function AdminTeam({ members, roles }: TeamPageProps) {
                 </form>
 
                 <p className="mt-2 font-body text-xs text-faint">
-                    O painel entra por e-mail e senha em /painel/login. Defina a
+                    O painel entra por e-mail e senha em /organizadores/login. Defina a
                     senha inicial e repasse ao membro — a conta do painel é
                     separada da conta de comprador.
                 </p>
@@ -300,7 +300,7 @@ export default function AdminTeam({ members, roles }: TeamPageProps) {
                 confirmLabel="Remover"
                 onConfirm={() => {
                     if (removing) {
-                        router.delete(`/painel/equipe/${removing.id}`, {
+                        router.delete(`/organizadores/equipe/${removing.id}`, {
                             preserveScroll: true,
                         });
                     }

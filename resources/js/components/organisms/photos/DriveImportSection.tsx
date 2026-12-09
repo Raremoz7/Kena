@@ -106,7 +106,7 @@ export function DriveImportSection({
 
     function importNow() {
         router.post(
-            `/painel/fotos/${eventId}/importar-drive`,
+            `/organizadores/fotos/${eventId}/importar-drive`,
             {},
             {
                 preserveScroll: true,

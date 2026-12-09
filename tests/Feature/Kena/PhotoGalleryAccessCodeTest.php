@@ -40,7 +40,7 @@ class PhotoGalleryAccessCodeTest extends TestCase
     private function save(array $extra = [])
     {
         return $this->actingAs($this->panel, 'painel')
-            ->put("/painel/fotos/{$this->event->id}", $this->payload($extra));
+            ->put("/organizadores/fotos/{$this->event->id}", $this->payload($extra));
     }
 
     public function test_new_gallery_without_code_gets_a_random_one(): void
@@ -89,7 +89,7 @@ class PhotoGalleryAccessCodeTest extends TestCase
     {
         $this->save(['access_code' => 'BALLET-2026']);
 
-        $this->actingAs($this->panel, 'painel')->get("/painel/fotos/{$this->event->id}")
+        $this->actingAs($this->panel, 'painel')->get("/organizadores/fotos/{$this->event->id}")
             ->assertInertia(fn (AssertableInertia $p) => $p->where('form.access_code', 'BALLET-2026'));
     }
 
@@ -97,7 +97,7 @@ class PhotoGalleryAccessCodeTest extends TestCase
     {
         $this->save(['drive_folder' => 'https://drive.google.com/drive/folders/10_LftOB8Q1ypE5y2pwYXl72iu0T5ZbYf']);
 
-        $this->actingAs($this->panel, 'painel')->get("/painel/fotos/{$this->event->id}/galeria")
+        $this->actingAs($this->panel, 'painel')->get("/organizadores/fotos/{$this->event->id}/galeria")
             ->assertInertia(fn (AssertableInertia $p) => $p
                 ->component('admin/photo-photos')
                 ->where('totalCount', 0)

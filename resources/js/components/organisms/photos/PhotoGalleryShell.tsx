@@ -39,7 +39,7 @@ export function PhotoGalleryShell({
     >(null);
     const [busy, setBusy] = useState(false);
     const { errors } = usePage().props as { errors?: Record<string, string> };
-    const base = `/painel/fotos/${shell.event.id}`;
+    const base = `/organizadores/fotos/${shell.event.id}`;
     const published = shell.status === 'published';
 
     const tabs: { key: Tab; label: string; href: string; count?: number }[] = [
@@ -83,7 +83,7 @@ export function PhotoGalleryShell({
         <>
             <AdminPage width={width}>
                 <PageHeader
-                    back={{ href: '/painel/fotos', label: 'Fotos' }}
+                    back={{ href: '/organizadores/fotos', label: 'Fotos' }}
                     title={shell.event.title}
                     description={
                         <span className="inline-flex flex-wrap items-center gap-2">

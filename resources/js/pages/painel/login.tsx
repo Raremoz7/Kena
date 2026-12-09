@@ -9,7 +9,7 @@ import PasswordInput from '@/components/password-input';
 
 /**
  * Entrada do painel — e-mail e senha, guard próprio. Sem Google, passkey ou
- * magic link. Conta nasce pelo /painel/equipe ou, com o cadastro aberto
+ * magic link. Conta nasce pelo /organizadores/equipe ou, com o cadastro aberto
  * ligado, por /organizador/cadastro.
  */
 export default function PainelLogin({
@@ -34,7 +34,7 @@ export default function PainelLogin({
                 )}
 
                 <Form
-                    action="/painel/login"
+                    action="/organizadores/login"
                     method="post"
                     resetOnSuccess={['password']}
                     className="flex flex-col gap-6"
@@ -64,7 +64,7 @@ export default function PainelLogin({
                                 error={errors.password}
                                 action={
                                     <Link
-                                        href="/painel/esqueci-senha"
+                                        href="/organizadores/esqueci-senha"
                                         className="font-body text-xs text-accent-text underline-offset-4 hover:underline"
                                     >
                                         Esqueci minha senha

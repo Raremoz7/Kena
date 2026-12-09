@@ -38,7 +38,7 @@ export function NotifyBuyersSection({ notify, eventId }: Props) {
     function send() {
         setConfirming(false);
         router.post(
-            `/painel/fotos/${eventId}/avisar-compradores`,
+            `/organizadores/fotos/${eventId}/avisar-compradores`,
             {},
             {
                 preserveScroll: true,
@@ -60,7 +60,7 @@ export function NotifyBuyersSection({ notify, eventId }: Props) {
                     galeria não envia nada.
                 </p>
                 <a
-                    href={`/painel/fotos/${eventId}/avisar-compradores/previa`}
+                    href={`/organizadores/fotos/${eventId}/avisar-compradores/previa`}
                     target="_blank"
                     rel="noopener"
                     className="mt-2 inline-flex items-center gap-1.5 font-body text-sm font-semibold text-accent underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"

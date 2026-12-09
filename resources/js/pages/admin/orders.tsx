@@ -73,7 +73,7 @@ export default function AdminOrders({
     exportUrl,
 }: OrdersPageProps) {
     function filterSession(value: string) {
-        router.get('/painel/pedidos', value ? { session: Number(value) } : {}, {
+        router.get('/organizadores/pedidos', value ? { session: Number(value) } : {}, {
             preserveState: true,
             preserveScroll: true,
         });
@@ -96,7 +96,7 @@ export default function AdminOrders({
                 'Todos os pedidos pagos desta sessão serão reembolsados e a sessão sai da venda. Esta ação não pode ser desfeita.',
             action: () =>
                 router.post(
-                    `/painel/sessoes/${sessionId}/cancelar`,
+                    `/organizadores/sessoes/${sessionId}/cancelar`,
                     {},
                     {
                         preserveScroll: true,
@@ -126,7 +126,7 @@ export default function AdminOrders({
     ) {
         setRefundTarget(null);
         router.post(
-            `/painel/pedidos/${o.id}/reembolso-ingressos`,
+            `/organizadores/pedidos/${o.id}/reembolso-ingressos`,
             { ticket_ids: ticketIds },
             {
                 preserveScroll: true,
@@ -149,7 +149,7 @@ export default function AdminOrders({
     const sessionActions = sessionId !== null && (
         <>
             <Button asChild variant="secondary" size="sm">
-                <a href={`/painel/sessoes/${sessionId}/assentos`}>
+                <a href={`/organizadores/sessoes/${sessionId}/assentos`}>
                     <Icon name="maximize" size={15} /> Assentos
                 </a>
             </Button>

@@ -14,9 +14,8 @@ createInertiaApp({
         switch (true) {
             case name.startsWith('admin/'):
                 return AdminLayout;
-            // Super admin (/admin): área própria; o login usa a casca enxuta.
-            case name === 'super/login':
-                return AuthLayout;
+            // Super admin: mora no Alkio (/alkio); só as configurações da
+            // plataforma ainda são tela do Kena.
             case name.startsWith('super/'):
                 return SuperAdminLayout;
             // Entradas (comprador e painel) usam a casca enxuta, sem a

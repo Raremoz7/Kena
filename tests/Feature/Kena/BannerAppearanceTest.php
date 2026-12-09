@@ -47,7 +47,7 @@ class BannerAppearanceTest extends TestCase
         $organizer = PanelUser::factory()->create();
         $venue = $this->venue();
 
-        $this->actingAs($organizer, 'painel')->post('/painel/eventos', $this->payload($venue))->assertSessionHasNoErrors();
+        $this->actingAs($organizer, 'painel')->post('/organizadores/eventos', $this->payload($venue))->assertSessionHasNoErrors();
 
         $event = Event::firstOrFail();
         $this->assertSame('#7a1f3d', $event->banner_from);
@@ -55,7 +55,7 @@ class BannerAppearanceTest extends TestCase
         $this->assertSame(20, (int) $event->banner_to_opacity);
 
         $this->actingAs($organizer, 'painel')
-            ->put("/painel/eventos/{$event->id}", $this->payload($venue, ['banner_from' => '#112233', 'banner_to_opacity' => 60]))
+            ->put("/organizadores/eventos/{$event->id}", $this->payload($venue, ['banner_from' => '#112233', 'banner_to_opacity' => 60]))
             ->assertSessionHasNoErrors();
 
         $event->refresh();
@@ -70,7 +70,7 @@ class BannerAppearanceTest extends TestCase
 
         // Cor vai direto para o style do banner: só hex é aceito.
         $this->actingAs($organizer, 'painel')
-            ->post('/painel/eventos', $this->payload($venue, ['banner_from' => 'red;background:url(x)', 'banner_from_opacity' => 150]))
+            ->post('/organizadores/eventos', $this->payload($venue, ['banner_from' => 'red;background:url(x)', 'banner_from_opacity' => 150]))
             ->assertSessionHasErrors(['banner_from', 'banner_from_opacity']);
 
         $this->assertSame(0, Event::count());
@@ -82,7 +82,7 @@ class BannerAppearanceTest extends TestCase
         $venue = $this->venue();
 
         $this->actingAs($organizer, 'painel')
-            ->post('/painel/eventos', $this->payload($venue, ['banner_from_opacity' => null, 'banner_to_opacity' => null]))
+            ->post('/organizadores/eventos', $this->payload($venue, ['banner_from_opacity' => null, 'banner_to_opacity' => null]))
             ->assertSessionHasNoErrors();
 
         $event = Event::with(['venue', 'sectors', 'sessions'])->firstOrFail();

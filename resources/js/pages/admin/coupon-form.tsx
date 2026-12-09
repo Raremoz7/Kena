@@ -44,9 +44,9 @@ export default function CouponForm({
         e.preventDefault();
 
         if (editing && coupon) {
-            form.put(`/painel/cupons/${coupon.id}`);
+            form.put(`/organizadores/cupons/${coupon.id}`);
         } else {
-            form.post('/painel/cupons');
+            form.post('/organizadores/cupons');
         }
     }
 
@@ -57,7 +57,7 @@ export default function CouponForm({
             <Head title={editing ? 'Editar cupom' : 'Novo cupom'} />
             <div className="mx-auto max-w-2xl px-4 pt-5 pb-8 sm:px-8 sm:py-8">
                 <Link
-                    href="/painel/cupons"
+                    href="/organizadores/cupons"
                     className="-ml-1 inline-flex min-h-9 items-center gap-1 font-body text-sm text-muted-foreground hover:text-foreground"
                 >
                     <Icon name="chevron-left" size={16} /> Cupons
@@ -207,7 +207,7 @@ export default function CouponForm({
 
                     <FormActions>
                         <Button asChild variant="secondary">
-                            <Link href="/painel/cupons">Cancelar</Link>
+                            <Link href="/organizadores/cupons">Cancelar</Link>
                         </Button>
                         <Button type="submit" disabled={form.processing}>
                             {form.processing

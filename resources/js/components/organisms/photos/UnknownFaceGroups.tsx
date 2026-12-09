@@ -84,7 +84,7 @@ function GroupCard({
         setMergeInto(null);
         setError(undefined);
         router.post(
-            `/painel/fotos/${eventId}/desconhecidos/${group.cluster}/nomear`,
+            `/organizadores/fotos/${eventId}/desconhecidos/${group.cluster}/nomear`,
             { name },
             {
                 preserveScroll: true,
@@ -97,7 +97,7 @@ function GroupCard({
 
     function ignore() {
         router.post(
-            `/painel/fotos/${eventId}/desconhecidos/${group.cluster}/ignorar`,
+            `/organizadores/fotos/${eventId}/desconhecidos/${group.cluster}/ignorar`,
             {},
             {
                 preserveScroll: true,

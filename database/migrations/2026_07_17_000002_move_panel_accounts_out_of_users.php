@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Move quem usa o painel (organizer/staff) de `users` para `panel_users`,
  * preservando o hash da senha — a mesma credencial passa a valer em
- * /painel/login. Depois disso `users` e so comprador, entao role e is_admin
+ * /organizadores/login. Depois disso `users` e so comprador, entao role e is_admin
  * saem: papel passa a existir num lugar so.
  */
 return new class extends Migration
