@@ -2,6 +2,7 @@
 
 namespace App\Alkio;
 
+use App\Models\AsaasAccount;
 use App\Models\MercadoPagoAccount;
 use App\Models\Organization;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -39,6 +40,9 @@ final class Concerns
     ];
 
     public const PAYMENT_LABELS = [
+        'asaas' => 'Asaas ativo',
+        'asaas_pending' => 'Asaas em análise',
+        'asaas_rejected' => 'Asaas recusado',
         'ok' => 'Mercado Pago conectado',
         'expiring' => 'Renovação falhou',
         'reconnect' => 'Reconectar',
@@ -47,6 +51,9 @@ final class Concerns
     ];
 
     public const PAYMENT_TONES = [
+        'asaas' => 'good',
+        'asaas_pending' => 'warn',
+        'asaas_rejected' => 'bad',
         'ok' => 'good',
         'expiring' => 'warn',
         'reconnect' => 'bad',
@@ -64,9 +71,11 @@ final class Concerns
     }
 
     /**
-     * Status da conta de pagamento por organização:
-     * ok | expiring (renovação falhou, ainda vale) | reconnect (parou) |
-     * env (organização principal no token do servidor) | none.
+     * Status da conta de pagamento por organização. Subconta do Asaas (a
+     * mais recente, ainda não desligada) tem prioridade sobre o Mercado Pago:
+     * asaas | asaas_pending | asaas_rejected | ok | expiring (renovação
+     * falhou, ainda vale) | reconnect (parou) | env (organização principal no
+     * token do servidor) | none.
      *
      * @return Collection<int, string>
      */
@@ -77,7 +86,20 @@ final class Concerns
             ->keyBy('organization_id')
             ->map(fn (MercadoPagoAccount $a): string => $a->isUsable() ? ($a->needsReconnect() ? 'expiring' : 'ok') : 'reconnect');
 
-        return $statuses;
+        /** @var Collection<int, string> $asaas */
+        $asaas = AsaasAccount::withoutGlobalScopes()
+            ->whereNull('disconnected_at')
+            ->where('environment', config('kena.asaas.environment'))
+            ->orderBy('id')
+            ->get()
+            ->keyBy('organization_id')
+            ->map(fn (AsaasAccount $a): string => match ($a->status) {
+                AsaasAccount::STATUS_ACTIVE => 'asaas',
+                AsaasAccount::STATUS_REJECTED => 'asaas_rejected',
+                default => 'asaas_pending',
+            });
+
+        return $statuses->replace($asaas);
     }
 
     /** @param  Collection<int, string>  $statuses */
