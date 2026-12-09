@@ -13,6 +13,7 @@ use App\Models\Refund;
 use App\Models\Reservation;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\PhotoImageUrl;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -31,6 +32,9 @@ class OverviewInsightsService
 
     /** Quantas galerias o ranking de fotos mostra. */
     private const TOP_GALLERIES = 10;
+
+    /** Quantas compras de fotos a lista da aba "Fotos" mostra (as mais recentes). */
+    private const RECENT_PHOTO_ORDERS = 20;
 
     /**
      * Aba "Ingressos": tudo restrito aos pedidos de ingresso.
@@ -93,6 +97,7 @@ class OverviewInsightsService
             'revenueByDay' => $this->revenueByDay(Order::KIND_PHOTOS),
             'activity' => $this->purchasesActivity(Order::KIND_PHOTOS),
             'galleries' => $this->topGalleries(),
+            'recentOrders' => $this->recentPhotoOrders(),
         ];
     }
 
@@ -219,6 +224,40 @@ class OverviewInsightsService
     }
 
     /**
+     * Últimas compras de fotos pagas, cada uma com as fotos que levou.
+     * Foto apagada da galeria depois da compra vem sem miniatura (só o nome).
+     *
+     * @return array<int, array{id: int, reference: string, buyer: string, email: string, gallery: string, paidAt: string|null, total: float, photos: array<int, array{id: int, filename: string, thumb: string|null, preview: string|null}>}>
+     */
+    private function recentPhotoOrders(): array
+    {
+        return Order::photoOrders()
+            ->where('status', Order::STATUS_PAID)
+            ->with(['user:id,name,email', 'photoGallery.event:id,title', 'photoItems:id,order_id,photo_id,filename'])
+            ->orderByRaw('COALESCE(paid_at, created_at) DESC')
+            ->orderByDesc('id')
+            ->limit(self::RECENT_PHOTO_ORDERS)
+            ->get()
+            ->map(fn (Order $o): array => [
+                'id' => $o->id,
+                'reference' => (string) $o->reference,
+                'buyer' => $o->user->name,
+                'email' => $o->user->email,
+                'gallery' => (string) ($o->photoGallery?->event->title ?? 'Galeria removida'),
+                'paidAt' => ($o->paid_at ?? $o->created_at)
+                    ?->copy()->setTimezone((string) config('app.timezone'))->format('d/m/Y H:i'),
+                'total' => (int) $o->total_cents / 100,
+                'photos' => $o->photoItems->map(fn (OrderPhoto $item): array => [
+                    'id' => $item->id,
+                    'filename' => $item->filename,
+                    'thumb' => $item->photo_id !== null ? PhotoImageUrl::photo($item->photo_id, 'thumb') : null,
+                    'preview' => $item->photo_id !== null ? PhotoImageUrl::photo($item->photo_id, 'preview') : null,
+                ])->values()->all(),
+            ])
+            ->all();
+    }
+
+    /**
      * Compras pagas (pelo horário do pagamento) por hora do dia e por data.
      *
      * @return array{byHour: array<int, array{hour: int, purchases: int}>, byDay: array<int, array{date: string, purchases: int}>}
@@ -248,7 +287,7 @@ class OverviewInsightsService
     /**
      * Datas no fuso do app (os gráficos são por hora local).
      *
-     * @param  Collection<int, CarbonInterface>  $dates
+     * @param  Collection<int, covariant CarbonInterface>  $dates
      * @return Collection<int, Carbon>
      */
     private function localTimes(Collection $dates): Collection
