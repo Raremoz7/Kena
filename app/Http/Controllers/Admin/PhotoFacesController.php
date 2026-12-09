@@ -214,7 +214,10 @@ class PhotoFacesController extends Controller
             'pairs.*.person_id' => ['required', 'integer', Rule::exists('photo_people', 'id')->where('photo_gallery_id', $gallery->id)],
         ]);
 
-        return collect($data['pairs'])
+        /** @var array<int, array{photo_id: int|string, person_id: int|string}> $pairs */
+        $pairs = $data['pairs'];
+
+        return collect($pairs)
             ->map(fn (array $p): array => [(int) $p['photo_id'], (int) $p['person_id']])
             ->unique(fn (array $p): string => $p[0].'-'.$p[1])
             ->values()->all();

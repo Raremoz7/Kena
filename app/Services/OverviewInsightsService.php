@@ -248,7 +248,7 @@ class OverviewInsightsService
     /**
      * Datas no fuso do app (os gráficos são por hora local).
      *
-     * @param  Collection<int, CarbonInterface>  $dates
+     * @param  Collection<int, covariant CarbonInterface>  $dates
      * @return Collection<int, Carbon>
      */
     private function localTimes(Collection $dates): Collection
