@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Payment;
+use App\Services\Payments\AsaasSubaccountService;
 use App\Services\Payments\PaymentGateway;
 use App\Services\PaymentService;
 use App\Support\MercadoPagoSettings;
@@ -21,14 +22,15 @@ class ReconcilePayments extends Command
 
     public function handle(PaymentService $payments, PaymentGateway $gateway): int
     {
-        if (! MercadoPagoSettings::anyCredentials()) {
-            $this->info('Sem credenciais do Mercado Pago — nada a reconciliar.');
+        // O Asaas tem credencial por subconta (no banco): ligado, a conciliação roda mesmo sem Mercado Pago.
+        if (! MercadoPagoSettings::anyCredentials() && ! AsaasSubaccountService::enabled()) {
+            $this->info('Sem credenciais de pagamento — nada a reconciliar.');
 
             return self::SUCCESS;
         }
 
         $reconciled = $this->reconcilePending($payments, $gateway);
-        $expired = $this->expireOverduePix($payments) + $this->expireAbandonedHostedCards($payments, $gateway);
+        $expired = $this->expireOverduePix($payments, $gateway) + $this->expireAbandonedHostedCards($payments, $gateway);
 
         $this->info("Reconciliados: {$reconciled} · Pagamentos expirados: {$expired}");
 
@@ -57,7 +59,7 @@ class ReconcilePayments extends Command
         return $count;
     }
 
-    private function expireOverduePix(PaymentService $payments): int
+    private function expireOverduePix(PaymentService $payments, PaymentGateway $gateway): int
     {
         $count = 0;
         $overdue = Payment::query()
@@ -69,6 +71,12 @@ class ReconcilePayments extends Command
             ->get();
 
         foreach ($overdue as $payment) {
+            // Pix do Asaas não vence sozinho no nosso prazo (a cobrança vale até o dia
+            // seguinte): apaga antes de liberar os lugares. Se o Asaas recusar (pagou no
+            // meio), mantém o pedido e o webhook cuida.
+            if ($payment->gateway === 'asaas' && ! $gateway->cancelPayment((string) $payment->gateway_payment_id)) {
+                continue;
+            }
             $payments->expirePending($payment);
             $count++;
         }
