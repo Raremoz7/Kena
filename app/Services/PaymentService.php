@@ -438,7 +438,7 @@ class PaymentService
             ->where('status', Payment::STATUS_APPROVED)
             ->exists();
         if ($result->status === PaymentResult::STATUS_REFUNDED && $order->status === Order::STATUS_PAID && ! $otherApproved) {
-            $chargeback = ($result->raw['status'] ?? null) === 'charged_back';
+            $chargeback = in_array($result->raw['status'] ?? null, ['charged_back', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL'], true);
             if ($chargeback) {
                 Log::warning('Chargeback recebido: ingressos do pedido cancelados.', [
                     'order_id' => $order->id,

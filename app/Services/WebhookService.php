@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AsaasAccount;
 use App\Models\Payment;
 use App\Models\WebhookEvent;
+use App\Services\Payments\AsaasSubaccountService;
 use App\Services\Payments\PaymentGateway;
 use Illuminate\Support\Facades\Log;
 
@@ -13,7 +15,60 @@ class WebhookService
     public function __construct(
         private readonly PaymentGateway $gateway,
         private readonly PaymentService $payments,
+        private readonly AsaasSubaccountService $asaasAccounts,
     ) {}
+
+    /**
+     * Webhook do Asaas (já autenticado pelo token da subconta). Idempotente pelo
+     * id do evento; eventos de cobrança reconciliam o pagamento na API, eventos
+     * de conta atualizam o status de aprovação da subconta.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function handleAsaas(AsaasAccount $account, array $payload): void
+    {
+        $eventId = (string) ($payload['id'] ?? '');
+        $event = (string) ($payload['event'] ?? '');
+        if ($eventId === '' || $event === '') {
+            return;
+        }
+
+        /** @var WebhookEvent $record */
+        $record = WebhookEvent::firstOrCreate(
+            ['gateway' => 'asaas', 'gateway_event_id' => $eventId],
+            ['type' => $event, 'payload' => $payload],
+        );
+        if ($record->processed_at !== null) {
+            return;
+        }
+
+        if (str_starts_with($event, 'ACCOUNT_STATUS_')) {
+            $this->asaasAccounts->refreshStatus($account);
+        } elseif (str_starts_with($event, 'PAYMENT_')) {
+            $paymentId = (string) data_get($payload, 'payment.id', '');
+            // Pagamento que ainda não existe aqui (ou de outra subconta): não é erro do Asaas,
+            // então responde 200 igual e deixa a conciliação periódica resolver.
+            if ($paymentId !== '' && ! $this->reconcileAsaas($account, $paymentId)) {
+                return;
+            }
+        }
+
+        $record->update(['processed_at' => now()]);
+    }
+
+    private function reconcileAsaas(AsaasAccount $account, string $gatewayPaymentId): bool
+    {
+        $payment = Payment::withoutGlobalScopes()
+            ->where('gateway', 'asaas')
+            ->where('gateway_payment_id', $gatewayPaymentId)
+            ->first();
+        // Só reconcilia pagamento da própria subconta que mandou o evento.
+        if ($payment === null || (int) $payment->order()->withoutGlobalScopes()->value('organization_id') !== $account->organization_id) {
+            return false;
+        }
+
+        return $this->reconcile($gatewayPaymentId);
+    }
 
     /** @param array<string, mixed> $payload */
     public function handleMercadoPago(array $payload): void

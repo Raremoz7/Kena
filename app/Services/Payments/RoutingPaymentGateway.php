@@ -74,6 +74,7 @@ class RoutingPaymentGateway implements PaymentGateway
     {
         return match ($provider) {
             Organization::PROVIDER_MERCADOPAGO => app(MercadoPagoGateway::class),
+            Organization::PROVIDER_ASAAS => app(AsaasGateway::class),
             default => throw new PaymentException('Provedor de pagamento não suportado: '.$provider),
         };
     }
