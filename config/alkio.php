@@ -46,25 +46,25 @@ return [
         'sitemap' => false,
     ],
 
-    // Módulos do Alkio (SEO, analytics, blog...): desligados até o site
-    // ser ligado a eles. Ligar um aqui faz ele aparecer no menu.
+    // Módulos do Alkio (SEO, analytics, blog...) ligados no menu do superadmin.
+    // Search Console e Content AI só com as chaves no .env.
     'modules' => [
-        'site_settings' => false,
-        'blog' => false,
-        'portfolio' => false,
-        'page_builder' => false,
-        'leads' => false,
-        'media' => false,
-        'analytics' => false,
-        'ab_testing' => false,
-        'popups' => false,
-        'heatmaps' => false,
-        'seo_hub' => false,
-        'lighthouse' => false,
-        'gsc' => false,
-        'content_ai' => false,
-        'geo' => false,
-        'audit' => false,
+        'site_settings' => true,
+        'blog' => true,
+        'portfolio' => true,
+        'page_builder' => true,
+        'leads' => true,
+        'media' => true,
+        'analytics' => true,
+        'ab_testing' => true,
+        'popups' => true,
+        'heatmaps' => true,
+        'seo_hub' => true,
+        'lighthouse' => true,
+        'gsc' => env('GSC_SITE_URL') !== null,
+        'content_ai' => env('ALKIO_AI_KEY') !== null,
+        'geo' => true,
+        'audit' => true,
     ],
 
     // Sem campos de conteúdo por enquanto (o Kena não usa @alkio() ainda).
