@@ -43,7 +43,7 @@ class CreateSuperAdmin extends Command
             ['email' => $email],
             ['name' => (string) ($this->option('name') ?: 'Super admin'), 'password' => $password],
         );
-        $this->info("Super admin {$email} pronto. Entre em /admin/login.");
+        $this->info("Super admin {$email} pronto. Entre em /alkio/login.");
 
         return self::SUCCESS;
     }
