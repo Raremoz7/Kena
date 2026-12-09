@@ -56,6 +56,7 @@ class BannerImage
         ];
     }
 
+    /** @param int<1, max> $width */
     private static function makeThumb(string $relative, string $thumb, int $width): bool
     {
         $source = @imagecreatefromstring((string) Storage::disk('public')->get($relative));
