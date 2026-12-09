@@ -205,6 +205,45 @@ class SuperAdminTest extends TestCase
         $this->page('plataforma')->assertOk()->assertJsonPath('content.actions.0.key', 'mail');
     }
 
+    private function asaasAccountFor(Organization $org, string $status): void
+    {
+        config(['kena.asaas.enabled' => true, 'kena.asaas.environment' => 'sandbox']);
+        AsaasAccount::withoutGlobalScopes()->create([
+            'organization_id' => $org->id, 'asaas_account_id' => 'acc_'.$org->id, 'wallet_id' => 'w_'.$org->id, 'api_key' => 'k', 'webhook_token' => 't',
+            'environment' => 'sandbox', 'cpf_cnpj' => '12345678909', 'status' => $status,
+        ]);
+    }
+
+    public function test_switching_to_asaas_needs_an_approved_subaccount_and_is_audited(): void
+    {
+        $this->actingAs($this->admin, 'admin');
+
+        // Integração desligada e sem subconta: recusa.
+        $this->action('organizacoes', 'use-asaas', $this->b->id)->assertStatus(422)->assertJsonValidationErrors('organization');
+
+        // Subconta ainda em análise: recusa.
+        $this->asaasAccountFor($this->b, AsaasAccount::STATUS_PENDING);
+        $this->action('organizacoes', 'use-asaas', $this->b->id)->assertStatus(422)->assertJsonValidationErrors('organization');
+        $this->assertSame('mercadopago', $this->b->fresh()?->payment_provider);
+
+        AsaasAccount::withoutGlobalScopes()->where('organization_id', $this->b->id)->update(['status' => AsaasAccount::STATUS_ACTIVE]);
+        $this->action('organizacoes', 'use-asaas', $this->b->id)->assertOk();
+        $this->assertSame('asaas', $this->b->fresh()?->payment_provider);
+        $this->assertSame(['organization.payment_provider'], PlatformAuditLog::query()->pluck('action')->all());
+
+        // Já está no Asaas: não repete.
+        $this->action('organizacoes', 'use-asaas', $this->b->id)->assertStatus(422);
+    }
+
+    public function test_main_organization_cannot_leave_mercado_pago(): void
+    {
+        $this->actingAs($this->admin, 'admin');
+        $this->asaasAccountFor(Organization::query()->findOrFail(Organization::DEFAULT_ID), AsaasAccount::STATUS_ACTIVE);
+
+        $this->action('organizacoes', 'use-asaas', Organization::DEFAULT_ID)->assertStatus(422)->assertJsonValidationErrors('organization');
+        $this->assertSame('mercadopago', Organization::query()->findOrFail(Organization::DEFAULT_ID)->payment_provider);
+    }
+
     public function test_suspend_reactivate_and_fee_are_audited(): void
     {
         $this->actingAs($this->admin, 'admin');

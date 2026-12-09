@@ -6,10 +6,12 @@ use App\Http\Controllers\Painel\OrganizerSignupController;
 use App\Http\Controllers\SuperAdmin\ImpersonationController;
 use App\Mail\OrganizationStatusMail;
 use App\Mail\PanelPasswordResetMail;
+use App\Models\AsaasAccount;
 use App\Models\Organization;
 use App\Models\PanelUser;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformAuditLog;
+use App\Services\Payments\AsaasSubaccountService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -119,6 +121,42 @@ class OrganizationAdmin
         }
         $organization->update($changes);
         PlatformAuditLog::record($admin, 'organization.fee', $organization->id, $changes);
+    }
+
+    /**
+     * Pode trocar para o Asaas: integração ligada, não é a organização principal
+     * (segue no Mercado Pago), ainda não está no Asaas e a subconta foi aprovada.
+     */
+    public static function canUseAsaas(Organization $organization): bool
+    {
+        return AsaasSubaccountService::enabled()
+            && $organization->id !== Organization::DEFAULT_ID
+            && $organization->payment_provider !== Organization::PROVIDER_ASAAS
+            && AsaasAccount::forOrganization($organization->id)?->isActive() === true;
+    }
+
+    /**
+     * Passa as vendas NOVAS da organização para o Asaas. Pagamentos que já existem
+     * continuam no provedor em que foram criados (estorno, consulta, webhook).
+     */
+    public static function useAsaas(Organization $organization, ?PlatformAdmin $admin): void
+    {
+        if ($organization->id === Organization::DEFAULT_ID) {
+            throw ValidationException::withMessages(['organization' => 'A organização principal segue no Mercado Pago.']);
+        }
+        if (! AsaasSubaccountService::enabled()) {
+            throw ValidationException::withMessages(['organization' => 'A integração com o Asaas está desligada.']);
+        }
+        if ($organization->payment_provider === Organization::PROVIDER_ASAAS) {
+            throw ValidationException::withMessages(['organization' => "{$organization->name} já vende pelo Asaas."]);
+        }
+        if (AsaasAccount::forOrganization($organization->id)?->isActive() !== true) {
+            throw ValidationException::withMessages(['organization' => "A conta do Asaas de {$organization->name} ainda não foi aprovada."]);
+        }
+
+        $previous = $organization->payment_provider;
+        $organization->update(['payment_provider' => Organization::PROVIDER_ASAAS]);
+        PlatformAuditLog::record($admin, 'organization.payment_provider', $organization->id, ['from' => $previous, 'to' => Organization::PROVIDER_ASAAS]);
     }
 
     /**
