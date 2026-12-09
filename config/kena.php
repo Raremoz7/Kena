@@ -48,7 +48,8 @@ return [
          * "Conectar com Mercado Pago" (OAuth): a venda cai na conta do
          * organizador e a taxa de serviço vai para a plataforma como
          * application_fee. DESLIGADO por padrão: ligar só com aprovação formal.
-         * Ligado, o token e a Public Key digitados no painel/.env deixam de valer.
+         * Ligado, o token e a Public Key do painel/.env valem só para a
+         * organização principal, enquanto ela não conectar conta própria.
          */
         'oauth' => [
             'enabled' => (bool) env('KENA_MP_OAUTH_ENABLED', false),
@@ -63,6 +64,9 @@ return [
             'test_token' => (bool) env('MP_OAUTH_TEST_TOKEN', false),
             // Renova o token quando faltar menos que isso para vencer (validade: 180 dias).
             'refresh_before_days' => (int) env('MP_OAUTH_REFRESH_BEFORE_DAYS', 30),
+            // Segredo de assinatura dos webhooks da aplicação do OAuth, se ela
+            // não for a mesma aplicação do MP_WEBHOOK_SECRET (vazio = só o principal).
+            'webhook_secret' => env('MP_OAUTH_WEBHOOK_SECRET'),
         ],
     ],
 

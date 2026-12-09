@@ -29,17 +29,19 @@ class WebhookController extends Controller
             return response()->noContent();
         }
 
-        $secret = MercadoPagoSettings::webhookSecret();
+        $secrets = MercadoPagoSettings::webhookSecrets();
 
         // Em produção a verificação de assinatura é obrigatória: sem segredo,
         // não há como distinguir uma notificação legítima de uma forjada.
-        if (blank($secret) && app()->isProduction()) {
+        if ($secrets === [] && app()->isProduction()) {
             Log::error('Webhook do Mercado Pago recebido sem MP_WEBHOOK_SECRET configurado.');
             abort(403, 'Webhook não configurado.');
         }
 
         // Se há segredo configurado, rejeita notificações com assinatura inválida.
-        if (filled($secret) && ! MercadoPagoSignature::verify($request, $secret)) {
+        // Vale o segredo da aplicação principal ou o da aplicação do OAuth.
+        $valid = collect($secrets)->contains(fn (string $secret): bool => MercadoPagoSignature::verify($request, $secret));
+        if ($secrets !== [] && ! $valid) {
             abort(401, 'Assinatura do webhook inválida.');
         }
 

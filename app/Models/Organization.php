@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Payments\MercadoPagoOAuth;
+use App\Support\MercadoPagoSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -66,8 +67,9 @@ class Organization extends Model
 
     /**
      * Pode vender: não suspensa e, com o OAuth ligado, com conta do Mercado
-     * Pago conectada (a venda cai direto na conta dela). Com o OAuth desligado,
-     * só a organização principal vende: a credencial salva é da conta dela.
+     * Pago conectada (a venda cai direto na conta dela). A principal também
+     * vende pela credencial do servidor (sempre com o OAuth desligado e, com
+     * ele ligado, enquanto não conectar conta própria).
      */
     public function canSell(): bool
     {
@@ -75,8 +77,11 @@ class Organization extends Model
             return false;
         }
 
+        if (MercadoPagoSettings::usesLegacyCredentials($this->id)) {
+            return true;
+        }
         if (! MercadoPagoOAuth::enabled()) {
-            return $this->id === self::DEFAULT_ID;
+            return false;
         }
         $account = MercadoPagoAccount::forOrganization($this->id);
 
@@ -99,14 +104,24 @@ class Organization extends Model
             return;
         }
 
-        $query->whereExists(fn ($q) => $q->selectRaw('1')
+        $connected = fn ($q) => $q->selectRaw('1')
             ->from('mercadopago_accounts')
             ->whereColumn('mercadopago_accounts.organization_id', 'organizations.id')
-            ->whereNull('mercadopago_accounts.disconnected_at')
-            // Vencida e sem renovação não recebe: sai da vitrine.
-            ->where(fn ($u) => $u->whereNull('mercadopago_accounts.refresh_failed_at')
-                ->orWhereNull('mercadopago_accounts.expires_at')
-                ->orWhere('mercadopago_accounts.expires_at', '>', now())));
+            ->whereNull('mercadopago_accounts.disconnected_at');
+        $legacy = filled(MercadoPagoSettings::legacyAccessToken());
+
+        $query->where(function (Builder $q) use ($connected, $legacy): void {
+            $q->whereExists(fn ($e) => $connected($e)
+                // Vencida e sem renovação não recebe: sai da vitrine.
+                ->where(fn ($u) => $u->whereNull('mercadopago_accounts.refresh_failed_at')
+                    ->orWhereNull('mercadopago_accounts.expires_at')
+                    ->orWhere('mercadopago_accounts.expires_at', '>', now())));
+
+            // A principal sem conta conectada vende pela credencial do servidor.
+            if ($legacy) {
+                $q->orWhere(fn ($p) => $p->whereKey(self::DEFAULT_ID)->whereNotExists($connected));
+            }
+        });
     }
 
     /** Taxa das fotos desta organização (separada da do ingresso) ou a padrão. */

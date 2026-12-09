@@ -128,13 +128,14 @@ class MercadoPagoGateway implements PaymentGateway
     /**
      * Com OAuth a venda cai na conta do organizador; a taxa de serviço do
      * pedido fica com a plataforma como application_fee (Checkout Transparente
-     * em marketplace). Sem OAuth, a conta já é a da plataforma: nada a separar.
+     * em marketplace). Pela credencial do servidor (organização principal),
+     * não há marketplace: nada a separar.
      *
      * @return array<string, float>
      */
     private function applicationFee(Order $order): array
     {
-        if (! MercadoPagoOAuth::enabled() || $order->fee_cents <= 0) {
+        if (MercadoPagoSettings::currentAccountId($order->organization_id) === null || $order->fee_cents <= 0) {
             return [];
         }
 

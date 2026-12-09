@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\EventSession;
-use App\Models\MercadoPagoAccount;
 use App\Models\Order;
 use App\Models\Organization;
 use App\Models\SessionSeat;
@@ -13,6 +12,7 @@ use App\Models\Venue;
 use App\Services\OverviewInsightsService;
 use App\Services\Payments\MercadoPagoOAuth;
 use App\Support\CurrentOrganization;
+use App\Support\MercadoPagoSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -80,8 +80,8 @@ class AdminController extends Controller
             'href' => '/painel/config',
         ]];
         if (MercadoPagoOAuth::enabled()) {
-            $account = MercadoPagoAccount::current();
-            $steps[] = ['key' => 'mp', 'label' => 'Conectar sua conta do Mercado Pago', 'done' => $account !== null && $account->isUsable(), 'href' => '/painel/config'];
+            // hasAccessToken cobre a conta conectada e a credencial do servidor (principal).
+            $steps[] = ['key' => 'mp', 'label' => 'Conectar sua conta do Mercado Pago', 'done' => MercadoPagoSettings::hasAccessToken(), 'href' => '/painel/config'];
         }
         $steps[] = ['key' => 'venue', 'label' => 'Cadastrar o local e o mapa de assentos', 'done' => Venue::query()->exists(), 'href' => '/painel/locais/novo'];
         $steps[] = ['key' => 'event', 'label' => 'Criar o evento e as sessões', 'done' => Event::query()->exists(), 'href' => '/painel/eventos/novo'];

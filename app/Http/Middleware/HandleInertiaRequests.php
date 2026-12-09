@@ -10,6 +10,7 @@ use App\Models\PhotoGallery;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\Payments\MercadoPagoOAuth;
+use App\Support\MercadoPagoSettings;
 use App\Support\Presenters\CatalogPresenter;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -123,7 +124,8 @@ class HandleInertiaRequests extends Middleware
                 'actionLabel' => null,
             ];
         }
-        if (! MercadoPagoOAuth::enabled()) {
+        // A principal sem conta conectada vende pela credencial do servidor.
+        if (! MercadoPagoOAuth::enabled() || MercadoPagoSettings::usesLegacyCredentials($organization->id)) {
             return null;
         }
 

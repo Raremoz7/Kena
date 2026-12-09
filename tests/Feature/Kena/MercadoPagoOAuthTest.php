@@ -190,18 +190,20 @@ class MercadoPagoOAuthTest extends TestCase
         $this->assertSame(0, MercadoPagoAccount::count());
     }
 
-    public function test_enabled_ignores_manual_token_and_requires_a_connected_account(): void
+    public function test_enabled_connected_account_replaces_the_server_credential(): void
     {
         $this->enable();
         Setting::put('mp_access_token', 'AT-PANEL');
         Setting::put('mp_public_key', 'PK-PANEL');
         config(['kena.mercadopago.access_token' => 'AT-ENV']);
 
-        $this->assertNull(MercadoPagoSettings::accessToken());
-        $this->assertNull(MercadoPagoSettings::publicKey());
+        // Principal sem conta conectada segue na credencial do servidor.
+        $this->assertSame('AT-PANEL', MercadoPagoSettings::accessToken());
+        $this->assertSame('PK-PANEL', MercadoPagoSettings::publicKey());
 
         $this->account();
         $this->assertSame('APP_USR-ORG-TOKEN', MercadoPagoSettings::accessToken());
+        $this->assertSame('APP_USR-ORG-PK', MercadoPagoSettings::publicKey());
     }
 
     public function test_panel_does_not_save_manual_token_when_enabled(): void
