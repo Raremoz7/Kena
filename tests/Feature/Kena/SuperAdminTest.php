@@ -89,7 +89,8 @@ class SuperAdminTest extends TestCase
     {
         $keys = collect($this->actingAs($this->admin, 'admin')->getJson('/alkio/api/pages')->assertOk()->json('pages'))->pluck('key')->all();
 
-        $this->assertSame(['visao-geral', 'organizacoes', 'eventos', 'pedidos', 'registro', 'plataforma'], $keys);
+        // A ordem na tela vem do grupo e da posição de cada página; aqui só importa quais existem.
+        $this->assertEqualsCanonicalizing(['visao-geral', 'organizacoes', 'eventos', 'pedidos', 'registro', 'plataforma'], $keys);
     }
 
     public function test_super_admin_sees_every_organization_event_and_order(): void
