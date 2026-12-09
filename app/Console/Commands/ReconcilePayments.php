@@ -28,9 +28,9 @@ class ReconcilePayments extends Command
         }
 
         $reconciled = $this->reconcilePending($payments, $gateway);
-        $expired = $this->expireOverduePix($payments);
+        $expired = $this->expireOverduePix($payments) + $this->expireAbandonedHostedCards($payments, $gateway);
 
-        $this->info("Reconciliados: {$reconciled} · Pix expirados: {$expired}");
+        $this->info("Reconciliados: {$reconciled} · Pagamentos expirados: {$expired}");
 
         return self::SUCCESS;
     }
@@ -69,6 +69,34 @@ class ReconcilePayments extends Command
             ->get();
 
         foreach ($overdue as $payment) {
+            $payments->expirePending($payment);
+            $count++;
+        }
+
+        return $count;
+    }
+
+    /**
+     * Cartão aberto na fatura do Asaas e nunca pago: apaga a cobrança (devolve o
+     * limite da subconta e fecha o link) e libera os lugares. Se o Asaas recusar
+     * apagar (pagou no meio), a cobrança fica e o webhook cuida.
+     */
+    private function expireAbandonedHostedCards(PaymentService $payments, PaymentGateway $gateway): int
+    {
+        $count = 0;
+        $abandoned = Payment::query()
+            ->where('status', Payment::STATUS_PENDING)
+            ->where('method', Payment::METHOD_CARD)
+            ->where('gateway', 'asaas')
+            ->whereNotNull('gateway_payment_id')
+            ->where('created_at', '<=', now()->subMinutes(PaymentService::HOSTED_CARD_MINUTES + 5))
+            ->with('order')
+            ->get();
+
+        foreach ($abandoned as $payment) {
+            if (! $gateway->cancelPayment((string) $payment->gateway_payment_id)) {
+                continue;
+            }
             $payments->expirePending($payment);
             $count++;
         }

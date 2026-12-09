@@ -53,6 +53,8 @@ class AsaasSubaccountService
 
         $token = Str::random(48);
         $body = $data + [
+            // O Asaas só aceita devolver o comprador (callback) a um endereço do site cadastrado.
+            'site' => rtrim((string) config('app.url'), '/'),
             'webhooks' => [[
                 'name' => 'Kena',
                 'url' => config('kena.asaas.webhook_url') ?: url('/webhooks/asaas'),

@@ -7,6 +7,7 @@ use App\Exceptions\GuestAccountExistsException;
 use App\Exceptions\PaymentException;
 use App\Models\Order;
 use App\Models\OrderPhoto;
+use App\Models\Organization;
 use App\Models\PhotoGallery;
 use App\Models\User;
 use App\Rules\EmailDomainExists;
@@ -14,6 +15,7 @@ use App\Rules\ValidCpf;
 use App\Services\EmailVerificationCodeService;
 use App\Services\GuestIdentityService;
 use App\Services\Payments\PaymentResult;
+use App\Services\Payments\RoutingPaymentGateway;
 use App\Services\PaymentService;
 use App\Services\Photos\PhotoOrderService;
 use App\Support\AccountNotice;
@@ -128,6 +130,8 @@ class PhotoCheckoutController extends Controller
             'payUrl' => route('photos.checkout.pay', $order->reference),
             'statusUrl' => route('photos.checkout.status', $order->reference),
             'mpPublicKey' => MercadoPagoSettings::publicKey($order->organization_id),
+            // Asaas: o cartão é pago na fatura segura do Asaas, sem campos de cartão aqui.
+            'hostedCard' => RoutingPaymentGateway::providerForOrder($order) === Organization::PROVIDER_ASAAS,
             'needsDocument' => blank($order->user->cpf),
             // Pix vivo ao recarregar: restaura o QR e o polling.
             'pendingPayment' => $order->status === Order::STATUS_PENDING && $order->payment !== null
@@ -142,9 +146,10 @@ class PhotoCheckoutController extends Controller
         $order->loadMissing('user');
 
         $requiresCpf = blank($order->user->cpf) || $request->input('method') === 'pix';
+        $hostedCard = RoutingPaymentGateway::providerForOrder($order) === Organization::PROVIDER_ASAAS;
         $data = $request->validate([
             'method' => ['required', Rule::in(['card', 'pix'])],
-            'token' => ['required_if:method,card', 'string'],
+            'token' => [$hostedCard ? 'nullable' : 'required_if:method,card', 'string'],
             'installments' => ['nullable', 'integer', 'min:1', 'max:12'],
             'payment_method_id' => ['nullable', 'string'],
             'document' => [$requiresCpf ? 'required' : 'nullable', 'string', new ValidCpf],
@@ -181,6 +186,12 @@ class PhotoCheckoutController extends Controller
             ];
         }
 
+        $cardRedirect = null;
+        if ($payment !== null && $payment->method === 'card' && $payment->gateway === 'asaas' && $order->status === Order::STATUS_PENDING) {
+            $url = is_array($payment->payload) ? ($payment->payload['invoiceUrl'] ?? null) : null;
+            $cardRedirect = is_string($url) && $url !== '' ? $url : null;
+        }
+
         $failureReason = null;
         if ($order->status === Order::STATUS_FAILED && is_array($payment?->payload)) {
             $detail = $payment->payload['status_detail'] ?? null;
@@ -192,6 +203,7 @@ class PhotoCheckoutController extends Controller
             'orderReference' => $order->reference,
             'redirect' => $order->status === Order::STATUS_PAID ? route('photos.mine') : null,
             'pix' => $pix,
+            'cardRedirect' => $cardRedirect,
             'failureReason' => $failureReason,
             'priceSummary' => self::priceSummary($order),
         ];

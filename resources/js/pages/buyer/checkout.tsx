@@ -33,6 +33,8 @@ interface PayResponse {
     orderReference?: string;
     redirect: string | null;
     pix: (PixData & { expiresAt?: string | null }) | null;
+    /** Cartão no Asaas: fatura segura para onde o comprador é levado. */
+    cardRedirect?: string | null;
     /** Motivo amigável da recusa do cartão (status_detail traduzido). */
     failureReason?: string | null;
     /** Prazo real da reserva — o Pix estende o hold no servidor. */
@@ -49,6 +51,8 @@ interface CheckoutPageProps {
     /** "Preciso de mais tempo": estende a reserva uma vez. */
     extendUrl: string;
     mpPublicKey: string | null;
+    /** Organizador no Asaas: o cartão é pago na fatura segura do Asaas. */
+    hostedCard: boolean;
     /** Comprador sem CPF cadastrado precisa informá-lo no checkout. */
     needsDocument: boolean;
     /** Pagamento pendente vivo (ex.: refresh com Pix aguardando) — restaura QR e polling. */
@@ -98,6 +102,7 @@ export default function CheckoutPage({
     releaseUrl,
     extendUrl,
     mpPublicKey,
+    hostedCard,
     needsDocument,
     pendingPayment,
     appliedCoupon: restoredCoupon = null,
@@ -144,6 +149,10 @@ export default function CheckoutPage({
               }
             : null,
     );
+    // Fatura do Asaas aberta para este pedido (permite reabrir se o comprador voltar sem pagar).
+    const [cardUrl, setCardUrl] = useState<string | null>(
+        pendingPayment?.cardRedirect ?? null,
+    );
     const [cardErrors, setCardErrors] = useState<CardErrors>({});
     const [submitting, setSubmitting] = useState(false);
     const [awaitingPayment, setAwaitingPayment] = useState(
@@ -158,7 +167,11 @@ export default function CheckoutPage({
     // na etapa de pagamento, com a aba Cartão ativa e sem pagamento em andamento.
     const secureCard = useSecureCardFields(
         mpPublicKey,
-        step === 'details' && !isFree && method === 'card' && !awaitingPayment,
+        step === 'details' &&
+            !isFree &&
+            method === 'card' &&
+            !awaitingPayment &&
+            !hostedCard,
     );
 
     const installmentOptions = useMemo(() => {
@@ -255,6 +268,18 @@ export default function CheckoutPage({
                     'O pagamento não foi aprovado. Tente outro meio.',
             );
             setSubmitting(false);
+
+            return;
+        }
+
+        if (res.cardRedirect) {
+            setCardUrl(res.cardRedirect);
+            setAwaitingPayment(true);
+            veludoToast.info(
+                'Abrindo o pagamento',
+                'Você vai para a página segura do Asaas e volta para cá depois de pagar.',
+            );
+            window.location.assign(res.cardRedirect);
 
             return;
         }
@@ -367,6 +392,29 @@ export default function CheckoutPage({
                     method: 'pix',
                     coupon_code: appliedCoupon ?? undefined,
                     document: pixDoc,
+                });
+                handlePay(res);
+
+                return;
+            }
+
+            if (hostedCard) {
+                const doc = card.document.replace(/\D/g, '');
+
+                if (needsDocument && !isValidCpf(doc)) {
+                    setCardErrors({
+                        document:
+                            doc === '' ? 'Informe o CPF.' : 'CPF inválido.',
+                    });
+                    setSubmitting(false);
+
+                    return;
+                }
+
+                const res = await api.post<PayResponse>(payUrl, {
+                    method: 'card',
+                    document: needsDocument ? doc : undefined,
+                    coupon_code: appliedCoupon ?? undefined,
                 });
                 handlePay(res);
 
@@ -692,6 +740,7 @@ export default function CheckoutPage({
                                     <PaymentMethodPicker
                                         value={method}
                                         onChange={setMethod}
+                                        hostedCard={hostedCard}
                                     />
                                     <BackLink
                                         onClick={goBack}
@@ -756,7 +805,20 @@ export default function CheckoutPage({
                                             setPixError(undefined);
                                         }}
                                         pixError={pixError}
+                                        hostedCard={hostedCard}
                                     />
+                                    {hostedCard &&
+                                        method === 'card' &&
+                                        awaitingPayment &&
+                                        cardUrl && (
+                                            <a
+                                                href={cardUrl}
+                                                className="mt-4 inline-block font-body text-sm text-foreground underline underline-offset-2"
+                                            >
+                                                Abrir a página de pagamento
+                                                novamente
+                                            </a>
+                                        )}
                                     <BackLink
                                         onClick={goBack}
                                         hidden={awaitingPayment}
