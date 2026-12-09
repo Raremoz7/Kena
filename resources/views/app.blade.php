@@ -24,7 +24,7 @@
         {{-- LCP da vitrine: o banner do primeiro evento começa a baixar junto com o JS, sem esperar o React montar. --}}
         @php($lcp = data_get($page, 'props.events.data.0'))
         @if (! empty($lcp['bannerThumb']))
-            <link rel="preload" as="image" href="{{ $lcp['bannerThumb'] }}" imagesrcset="{{ $lcp['bannerSrcSet'] }}" imagesizes="(min-width: 1152px) 368px, (min-width: 640px) 50vw, 100vw" fetchpriority="high">
+            <link rel="preload" as="image" href="{{ $lcp['bannerThumb'] }}" imagesrcset="{{ $lcp['bannerSrcSet'] }}" imagesizes="(min-width: 1152px) 368px, (min-width: 640px) calc(50vw - 2.25rem), calc(100vw - 2rem)" fetchpriority="high">
         @endif
 
         @viteReactRefresh
