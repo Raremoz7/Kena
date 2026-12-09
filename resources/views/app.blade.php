@@ -27,6 +27,9 @@
             <link rel="preload" as="image" href="{{ $lcp['bannerThumb'] }}" imagesrcset="{{ $lcp['bannerSrcSet'] }}" imagesizes="(min-width: 1152px) 368px, (min-width: 640px) calc(50vw - 2.25rem), calc(100vw - 2rem)" fetchpriority="high">
         @endif
 
+        {{-- Fontes proprias (laravel-vite-plugin/fonts): preload + @font-face. Sem isso, Oswald, Hanken Grotesk e JetBrains Mono nao carregam. --}}
+        @fonts
+
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])
         <x-inertia::head>
