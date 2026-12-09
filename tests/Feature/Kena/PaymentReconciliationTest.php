@@ -61,6 +61,36 @@ class PaymentReconciliationTest extends TestCase
         $this->assertSame(Reservation::STATUS_CANCELLED, $order->reservation->refresh()->status);
     }
 
+    public function test_overdue_asaas_pix_is_deleted_at_the_gateway_before_seats_are_freed(): void
+    {
+        $fake = new FakeGateway;
+        $fake->fetchStatus = PaymentResult::STATUS_PENDING;
+        $this->app->instance(PaymentGateway::class, $fake);
+
+        $payment = $this->pendingPixPayment();
+        $payment->update(['gateway' => 'asaas', 'pix_expires_at' => now()->subMinute()]);
+
+        $this->artisan('kena:reconcile-payments')->assertExitCode(0);
+
+        $this->assertContains($payment->gateway_payment_id, $fake->cancellations);
+        $this->assertSame(Order::STATUS_CANCELLED, $payment->order->refresh()->status);
+    }
+
+    public function test_overdue_asaas_pix_stays_when_the_gateway_refuses_to_delete_it(): void
+    {
+        $fake = new FakeGateway;
+        $fake->fetchStatus = PaymentResult::STATUS_PENDING;
+        $fake->cancelOk = false; // pagou no meio: o Asaas não apaga
+        $this->app->instance(PaymentGateway::class, $fake);
+
+        $payment = $this->pendingPixPayment();
+        $payment->update(['gateway' => 'asaas', 'pix_expires_at' => now()->subMinute()]);
+
+        $this->artisan('kena:reconcile-payments')->assertExitCode(0);
+
+        $this->assertSame(Order::STATUS_PENDING, $payment->order->refresh()->status);
+    }
+
     public function test_pix_extends_seat_hold_until_expiration(): void
     {
         $this->app->instance(PaymentGateway::class, new FakeGateway);
