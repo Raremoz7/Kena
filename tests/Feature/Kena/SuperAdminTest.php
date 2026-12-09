@@ -165,7 +165,7 @@ class SuperAdminTest extends TestCase
         $this->assertDatabaseHas('platform_audit_logs', ['action' => 'panel_user.update', 'organization_id' => $this->b->id]);
 
         // Só o nome: e-mail igual não derruba a confirmação.
-        $this->ownerB->forceFill(['email_verified_at' => now()])->save();
+        PanelUser::query()->whereKey($this->ownerB->id)->update(['email_verified_at' => now()]);
         $this->action('organizacoes', 'owner', $this->b->id, ['name' => 'Outro', 'email' => 'novo@teatrob.test'])->assertOk();
         $this->assertNotNull($this->ownerB->fresh()->email_verified_at);
 
