@@ -16,6 +16,7 @@ class AuditPage extends Page
         'organization.suspend' => 'Suspendeu as vendas',
         'organization.reactivate' => 'Reativou as vendas',
         'organization.fee' => 'Mudou a taxa',
+        'organization.payment_provider' => 'Trocou o provedor de pagamento',
         'organization.create' => 'Criou a organização',
         'panel_user.password_link' => 'Enviou link de senha',
     ];
