@@ -15,6 +15,8 @@ import type {
     OverviewInsightsData,
     Series,
 } from '@/components/organisms/OverviewInsights';
+import { PhotoOrdersList } from '@/components/organisms/PhotoOrdersList';
+import type { PhotoOrderRow } from '@/components/organisms/PhotoOrdersList';
 
 export interface PhotoInsightsData {
     kpis: {
@@ -43,6 +45,8 @@ export interface PhotoInsightsData {
         photos: number;
         amount: number;
     }[];
+    /** Últimas compras pagas, cada uma com as fotos compradas. */
+    recentOrders: PhotoOrderRow[];
 }
 
 const PURCHASES: Series<'purchases'>[] = [
@@ -68,6 +72,7 @@ export function OverviewPhotoInsights({ data }: { data: PhotoInsightsData }) {
         revenueByDay,
         activity,
         galleries,
+        recentOrders,
     } = data;
     const paidTotal = payments.reduce((s, p) => s + p.orders, 0);
     const hasActivity = activity.byHour.some((h) => h.purchases > 0);
@@ -110,6 +115,8 @@ export function OverviewPhotoInsights({ data }: { data: PhotoInsightsData }) {
             </div>
 
             <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <PhotoOrdersList orders={recentOrders} total={kpis.orders} />
+
                 <Card
                     title="Formas de pagamento"
                     description={`${paidTotal} compra(s) paga(s)`}

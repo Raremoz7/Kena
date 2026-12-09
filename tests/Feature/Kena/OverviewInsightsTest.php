@@ -167,6 +167,12 @@ class OverviewInsightsTest extends TestCase
                 ->where('photoInsights.failures.recovered', 0)
                 ->where('photoInsights.activity.byHour.21.purchases', 1)
                 ->where('photoInsights.activity.byHour.10.purchases', 0)
+                ->where('photoInsights.recentOrders', fn ($rows) => count($rows) === 1
+                    && $rows[0]['reference'] === 'KNA-F1'
+                    && $rows[0]['buyer'] === $buyer->name
+                    && (float) $rows[0]['total'] === 45.0
+                    && collect($rows[0]['photos'])->pluck('filename')->sort()->values()->all() === ['a.jpg', 'b.jpg', 'c.jpg']
+                    && collect($rows[0]['photos'])->every(fn ($p) => $p['thumb'] === null))
                 ->where('photoInsights.galleries', [[
                     'id' => $gallery->id, 'title' => $session->event->title, 'orders' => 1, 'photos' => 3, 'amount' => 45,
                 ]])
