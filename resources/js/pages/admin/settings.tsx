@@ -7,7 +7,9 @@ import { Icon } from '@/components/atoms/Icon';
 import { Input } from '@/components/atoms/Input';
 import { Select } from '@/components/atoms/Select';
 import { Textarea } from '@/components/atoms/Textarea';
+import { FormActions } from '@/components/molecules/FormActions';
 import { FormField } from '@/components/molecules/FormField';
+import { AdminPage, PageHeader } from '@/components/molecules/PageHeader';
 import { AsaasAccountCard } from '@/components/organisms/AsaasAccountCard';
 import type { AsaasDisplay } from '@/components/organisms/AsaasAccountCard';
 import { api, ApiError } from '@/lib/veludo/api';
@@ -477,18 +479,22 @@ export default function Settings({
                         : 'Painel — Configurações'
                 }
             />
-            <div className="mx-auto max-w-2xl px-4 pt-5 pb-8 sm:px-8 sm:py-8">
-                <h1 className="font-display text-display-md text-foreground uppercase sm:text-display-lg">
-                    {platform ? 'Configurações da plataforma' : 'Configurações'}
-                </h1>
-                <p className="mt-1 font-body text-sm text-muted-foreground">
-                    {platform
-                        ? 'Valem para todos os organizadores: e-mail, Google Wallet, webhook e padrões do Mercado Pago.'
-                        : 'Preencha as etapas abaixo para deixar seus eventos prontos para vender.'}
-                </p>
+            <AdminPage>
+                <PageHeader
+                    title={
+                        platform
+                            ? 'Configurações da plataforma'
+                            : 'Configurações'
+                    }
+                    description={
+                        platform
+                            ? 'Valem para todos os organizadores: e-mail, Google Wallet, webhook e padrões do Mercado Pago.'
+                            : 'Preencha as etapas abaixo para deixar seus eventos prontos para vender.'
+                    }
+                />
 
                 {/* Checklist */}
-                <div className="mt-6 rounded-card border border-border bg-surface p-4 sm:p-6">
+                <div className="rounded-card border border-border bg-surface p-4 sm:p-6">
                     <div className="flex items-center justify-between gap-3">
                         <h2 className="font-display text-display-sm text-foreground uppercase">
                             Pronto para vender
@@ -666,7 +672,10 @@ export default function Settings({
                     )}
                 </div>
 
-                <form onSubmit={submit} className="mt-6 flex flex-col gap-6">
+                <form
+                    onSubmit={submit}
+                    className="mt-6 grid items-start gap-5 lg:grid-cols-2 lg:gap-6"
+                >
                     {/* Organização */}
                     {!platform && (
                         <div className="rounded-card border border-border bg-surface p-4 sm:p-6">
@@ -1539,13 +1548,15 @@ export default function Settings({
                         </>
                     )}
 
-                    <div className="flex justify-end">
-                        <Button type="submit" disabled={form.processing}>
-                            {form.processing ? 'Salvando…' : 'Salvar'}
-                        </Button>
+                    <div className="lg:col-span-2">
+                        <FormActions>
+                            <Button type="submit" disabled={form.processing}>
+                                {form.processing ? 'Salvando…' : 'Salvar'}
+                            </Button>
+                        </FormActions>
                     </div>
                 </form>
-            </div>
+            </AdminPage>
         </>
     );
 }
