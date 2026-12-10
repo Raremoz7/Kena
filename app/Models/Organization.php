@@ -110,21 +110,17 @@ class Organization extends Model
     {
         $query->where('status', self::STATUS_ACTIVE);
 
-        // Organização no Asaas com a subconta aprovada (mesma regra de canSell()).
-        $asaasReady = fn (Builder $q) => $q
-            ->where('payment_provider', self::PROVIDER_ASAAS)
-            ->whereExists(fn ($e) => $e->selectRaw('1')
-                ->from('asaas_accounts')
-                ->whereColumn('asaas_accounts.organization_id', 'organizations.id')
-                ->whereNull('asaas_accounts.disconnected_at')
-                ->where('asaas_accounts.environment', config('kena.asaas.environment'))
-                ->where('asaas_accounts.status', AsaasAccount::STATUS_ACTIVE));
         $asaasOn = (bool) config('kena.asaas.enabled', false);
 
         if (! MercadoPagoOAuth::enabled()) {
-            $query->where(fn (Builder $q) => $q
-                ->whereKey(self::DEFAULT_ID)
-                ->when($asaasOn, fn (Builder $w) => $w->orWhere($asaasReady)));
+            $query->where(function (Builder $q) use ($asaasOn): void {
+                $q->whereKey(self::DEFAULT_ID);
+                if ($asaasOn) {
+                    $q->orWhere(function (Builder $a): void {
+                        self::applyAsaasReady($a);
+                    });
+                }
+            });
 
             return;
         }
@@ -135,7 +131,7 @@ class Organization extends Model
             ->whereNull('mercadopago_accounts.disconnected_at');
         $legacy = filled(MercadoPagoSettings::legacyAccessToken());
 
-        $query->where(function (Builder $q) use ($connected, $legacy, $asaasOn, $asaasReady): void {
+        $query->where(function (Builder $q) use ($connected, $legacy, $asaasOn): void {
             $q->whereExists(fn ($e) => $connected($e)
                 // Vencida e sem renovação não recebe: sai da vitrine.
                 ->where(fn ($u) => $u->whereNull('mercadopago_accounts.refresh_failed_at')
@@ -143,7 +139,9 @@ class Organization extends Model
                     ->orWhere('mercadopago_accounts.expires_at', '>', now())));
 
             if ($asaasOn) {
-                $q->orWhere($asaasReady);
+                $q->orWhere(function (Builder $a): void {
+                    self::applyAsaasReady($a);
+                });
             }
 
             // A principal sem conta conectada vende pela credencial do servidor.
@@ -151,6 +149,22 @@ class Organization extends Model
                 $q->orWhere(fn ($p) => $p->whereKey(self::DEFAULT_ID)->whereNotExists($connected));
             }
         });
+    }
+
+    /**
+     * Organização no Asaas com a subconta aprovada (mesma regra de canSell()).
+     *
+     * @param  Builder<self>  $query
+     */
+    private static function applyAsaasReady(Builder $query): void
+    {
+        $query->where('payment_provider', self::PROVIDER_ASAAS)
+            ->whereExists(fn ($e) => $e->selectRaw('1')
+                ->from('asaas_accounts')
+                ->whereColumn('asaas_accounts.organization_id', 'organizations.id')
+                ->whereNull('asaas_accounts.disconnected_at')
+                ->where('asaas_accounts.environment', config('kena.asaas.environment'))
+                ->where('asaas_accounts.status', AsaasAccount::STATUS_ACTIVE));
     }
 
     /** Taxa das fotos desta organização (separada da do ingresso) ou a padrão. */
