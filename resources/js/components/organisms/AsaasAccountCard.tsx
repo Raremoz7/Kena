@@ -1,12 +1,14 @@
 import { useForm } from '@inertiajs/react';
 import { router } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Badge } from '@/components/atoms/Badge';
 import { Button } from '@/components/atoms/Button';
 import { Icon } from '@/components/atoms/Icon';
 import { Input } from '@/components/atoms/Input';
 import { Select } from '@/components/atoms/Select';
 import { FormField } from '@/components/molecules/FormField';
+import { maskCep, maskCpfCnpj, maskPhone } from '@/lib/masks';
 
 export interface AsaasAccountView {
     status: 'pending' | 'active' | 'rejected';
@@ -157,6 +159,8 @@ export function AsaasAccountCard({
     );
 }
 
+type CepState = 'idle' | 'loading' | 'found' | 'notfound';
+
 function CreateForm({
     asaas,
 }: {
@@ -165,7 +169,7 @@ function CreateForm({
     const form = useForm({
         name: asaas.prefill.name,
         email: asaas.prefill.email,
-        cpf_cnpj: asaas.prefill.cpfCnpj,
+        cpf_cnpj: maskCpfCnpj(asaas.prefill.cpfCnpj),
         company_type: '',
         birth_date: '',
         mobile_phone: '',
@@ -176,11 +180,68 @@ function CreateForm({
         complement: '',
         province: '',
     });
+    const [cepState, setCepState] = useState<CepState>('idle');
+    const lastCep = useRef('');
     const digits = form.data.cpf_cnpj.replace(/\D/g, '');
     const isCnpj = digits.length > 11;
+    const cepDigits = form.data.postal_code.replace(/\D/g, '');
 
-    function submit(e: FormEvent) {
-        e.preventDefault();
+    // CEP completo: busca rua e bairro (ViaCEP, só o CEP vai na consulta) e
+    // leva o cursor para o número. Se falhar, a pessoa preenche na mão.
+    useEffect(() => {
+        if (cepDigits.length !== 8 || cepDigits === lastCep.current) {
+            return;
+        }
+
+        lastCep.current = cepDigits;
+        const controller = new AbortController();
+        setCepState('loading');
+
+        fetch(`https://viacep.com.br/ws/${cepDigits}/json/`, {
+            signal: controller.signal,
+        })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('cep'))))
+            .then(
+                (data: {
+                    erro?: boolean | string;
+                    logradouro?: string;
+                    bairro?: string;
+                }) => {
+                    if (data.erro) {
+                        setCepState('notfound');
+
+                        return;
+                    }
+
+                    form.setData((prev) => ({
+                        ...prev,
+                        address: data.logradouro || prev.address,
+                        province: data.bairro || prev.province,
+                    }));
+                    setCepState('found');
+                    document.getElementById('asaas-address_number')?.focus();
+                },
+            )
+            .catch((e: unknown) => {
+                if ((e as Error).name !== 'AbortError') {
+                    setCepState('notfound');
+                }
+            });
+
+        return () => controller.abort();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cepDigits]);
+
+    // Este bloco mora dentro do <form> de Configurações: um <form> aqui dentro seria
+    // aninhado (inválido) e o navegador recarregaria a página sem enviar nada. Por
+    // isso é um <div>, e o envio é pelo botão ou pelo Enter nos campos.
+    function submit() {
+        form.transform((data) => ({
+            ...data,
+            cpf_cnpj: data.cpf_cnpj.replace(/\D/g, ''),
+            mobile_phone: data.mobile_phone.replace(/\D/g, ''),
+            postal_code: data.postal_code.replace(/\D/g, ''),
+        }));
         form.post(asaas.storeUrl, { preserveScroll: true });
     }
 
@@ -188,72 +249,188 @@ function CreateForm({
         key: keyof typeof form.data,
         label: string,
         props: Record<string, string> = {},
+        mask?: (value: string) => string,
+        helper?: string,
+        className?: string,
     ) => (
         <FormField
             label={label}
             htmlFor={`asaas-${key}`}
             error={form.errors[key]}
+            helper={helper}
+            className={className}
         >
             <Input
                 id={`asaas-${key}`}
                 value={form.data[key]}
-                onChange={(e) => form.setData(key, e.target.value)}
+                onChange={(e) =>
+                    form.setData(
+                        key,
+                        mask ? mask(e.target.value) : e.target.value,
+                    )
+                }
                 {...props}
             />
         </FormField>
     );
 
+    const cepHelper =
+        cepState === 'loading'
+            ? 'Buscando o endereço…'
+            : cepState === 'found'
+              ? 'Endereço encontrado. Confira e informe o número.'
+              : cepState === 'notfound'
+                ? 'Não achei esse CEP. Preencha a rua e o bairro.'
+                : 'Digite o CEP e a gente preenche a rua e o bairro.';
+
     return (
-        <form onSubmit={submit} className="flex flex-col gap-4">
+        <div
+            role="group"
+            aria-label="Dados da conta de pagamento"
+            onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+                if (
+                    e.key === 'Enter' &&
+                    e.target instanceof HTMLInputElement &&
+                    !form.processing
+                ) {
+                    e.preventDefault();
+                    submit();
+                }
+            }}
+            className="flex flex-col gap-6"
+        >
             <p className="font-body text-sm text-muted-foreground">
                 Para receber as vendas dos seus eventos você precisa de uma
                 conta de pagamento. Preencha os dados do titular: o Asaas, nosso
                 parceiro de pagamentos, vai pedir seus documentos por e-mail.
             </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-                {field('name', 'Nome ou razão social')}
-                {field('email', 'E-mail', { type: 'email' })}
-                {field('cpf_cnpj', 'CPF ou CNPJ', { inputMode: 'numeric' })}
-                {isCnpj ? (
-                    <FormField
-                        label="Tipo da empresa"
-                        htmlFor="asaas-company_type"
-                        error={form.errors.company_type}
-                    >
-                        <Select
-                            id="asaas-company_type"
-                            value={form.data.company_type}
-                            onChange={(e) =>
-                                form.setData('company_type', e.target.value)
-                            }
+
+            <fieldset className="flex flex-col gap-4">
+                <legend className="kicker mb-3 text-faint">Titular</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    {field('name', 'Nome ou razão social', {
+                        autoComplete: 'name',
+                    })}
+                    {field(
+                        'cpf_cnpj',
+                        'CPF ou CNPJ',
+                        { inputMode: 'numeric', placeholder: '000.000.000-00' },
+                        maskCpfCnpj,
+                        isCnpj
+                            ? 'Pessoa jurídica: informe o tipo da empresa.'
+                            : undefined,
+                    )}
+                    {isCnpj ? (
+                        <FormField
+                            label="Tipo da empresa"
+                            htmlFor="asaas-company_type"
+                            error={form.errors.company_type}
                         >
-                            <option value="">Escolha</option>
-                            <option value="MEI">MEI</option>
-                            <option value="LIMITED">Limitada (LTDA)</option>
-                            <option value="INDIVIDUAL">
-                                Empresário individual
-                            </option>
-                            <option value="ASSOCIATION">Associação</option>
-                        </Select>
-                    </FormField>
-                ) : (
-                    field('birth_date', 'Data de nascimento', { type: 'date' })
-                )}
-                {field('mobile_phone', 'Celular com DDD', { inputMode: 'tel' })}
-                {field('income_value', 'Faturamento ou renda mensal (R$)', {
-                    inputMode: 'decimal',
-                })}
-                {field('postal_code', 'CEP', { inputMode: 'numeric' })}
-                {field('address', 'Rua')}
-                {field('address_number', 'Número')}
-                {field('complement', 'Complemento (opcional)')}
-                {field('province', 'Bairro')}
-            </div>
+                            <Select
+                                id="asaas-company_type"
+                                value={form.data.company_type}
+                                onChange={(e) =>
+                                    form.setData('company_type', e.target.value)
+                                }
+                            >
+                                <option value="">Escolha</option>
+                                <option value="MEI">MEI</option>
+                                <option value="LIMITED">Limitada (LTDA)</option>
+                                <option value="INDIVIDUAL">
+                                    Empresário individual
+                                </option>
+                                <option value="ASSOCIATION">Associação</option>
+                            </Select>
+                        </FormField>
+                    ) : (
+                        field('birth_date', 'Data de nascimento', {
+                            type: 'date',
+                            autoComplete: 'bday',
+                        })
+                    )}
+                    {field('email', 'E-mail', {
+                        type: 'email',
+                        autoComplete: 'email',
+                    })}
+                    {field(
+                        'mobile_phone',
+                        'Celular com DDD',
+                        {
+                            inputMode: 'tel',
+                            autoComplete: 'tel-national',
+                            placeholder: '(00) 00000-0000',
+                        },
+                        maskPhone,
+                    )}
+                    {field(
+                        'income_value',
+                        'Faturamento ou renda mensal (R$)',
+                        { inputMode: 'decimal', placeholder: '5000' },
+                        (v) => v.replace(/[^\d.,]/g, ''),
+                        'Uma estimativa. O Asaas usa só para o cadastro.',
+                    )}
+                </div>
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-4">
+                <legend className="kicker mb-3 text-faint">Endereço</legend>
+                <div className="grid gap-4 sm:grid-cols-6">
+                    {field(
+                        'postal_code',
+                        'CEP',
+                        {
+                            inputMode: 'numeric',
+                            autoComplete: 'postal-code',
+                            placeholder: '00000-000',
+                        },
+                        maskCep,
+                        cepHelper,
+                        'sm:col-span-2',
+                    )}
+                    {field(
+                        'address',
+                        'Rua',
+                        { autoComplete: 'address-line1' },
+                        undefined,
+                        undefined,
+                        'sm:col-span-4',
+                    )}
+                    {field(
+                        'address_number',
+                        'Número',
+                        { inputMode: 'numeric' },
+                        undefined,
+                        undefined,
+                        'sm:col-span-2',
+                    )}
+                    {field(
+                        'complement',
+                        'Complemento (opcional)',
+                        { autoComplete: 'address-line2' },
+                        undefined,
+                        undefined,
+                        'sm:col-span-2',
+                    )}
+                    {field(
+                        'province',
+                        'Bairro',
+                        { autoComplete: 'address-level3' },
+                        undefined,
+                        undefined,
+                        'sm:col-span-2',
+                    )}
+                </div>
+            </fieldset>
+
             <div>
-                <Button type="submit" disabled={form.processing}>
+                <Button
+                    type="button"
+                    onClick={submit}
+                    disabled={form.processing}
+                >
                     {form.processing ? 'Criando…' : 'Criar conta de pagamento'}
                 </Button>
             </div>
-        </form>
+        </div>
     );
 }
