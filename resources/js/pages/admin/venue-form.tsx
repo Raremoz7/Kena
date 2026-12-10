@@ -6,6 +6,12 @@ import { Icon } from '@/components/atoms/Icon';
 import { Input } from '@/components/atoms/Input';
 import { FormActions } from '@/components/molecules/FormActions';
 import { FormField } from '@/components/molecules/FormField';
+import {
+    FieldRow,
+    FormColumns,
+    FormSection,
+} from '@/components/molecules/FormSection';
+import { AdminPage, PageHeader } from '@/components/molecules/PageHeader';
 import { veludoToast } from '@/lib/veludo/toast';
 
 interface VenueData {
@@ -107,101 +113,107 @@ export default function VenueForm({ venue }: { venue: VenueData | null }) {
     return (
         <>
             <Head title={editing ? 'Editar local' : 'Novo local'} />
-            <div className="mx-auto max-w-2xl px-4 pt-5 pb-8 sm:px-8 sm:py-8">
-                <Link
-                    href="/organizadores/locais"
-                    className="-ml-1 inline-flex min-h-9 items-center gap-1 font-body text-sm text-muted-foreground hover:text-foreground"
-                >
-                    <Icon name="chevron-left" size={16} /> Locais
-                </Link>
-                <h1 className="mt-2 font-display text-display-md text-foreground uppercase sm:text-display-lg">
-                    {editing ? 'Editar local' : 'Novo local'}
-                </h1>
+            <AdminPage>
+                <PageHeader
+                    back={{ href: '/organizadores/locais', label: 'Locais' }}
+                    title={editing ? 'Editar local' : 'Novo local'}
+                />
 
-                <form onSubmit={submit} className="mt-6 flex flex-col gap-5">
-                    <div className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-6">
-                        <FormField
-                            label="Nome"
-                            htmlFor="name"
-                            error={form.errors.name}
+                <form onSubmit={submit} className="flex flex-col gap-5">
+                    <FormColumns>
+                        <FormSection
+                            title="Identificação"
+                            description="Como o local aparece para o público e no Google Maps."
                         >
-                            <Input
-                                id="name"
-                                value={form.data.name}
-                                onChange={(e) =>
-                                    form.setData('name', e.target.value)
-                                }
-                                placeholder="Teatro UNIP"
-                            />
-                        </FormField>
-                        <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
                             <FormField
-                                label="Cidade"
-                                htmlFor="city"
-                                error={form.errors.city}
+                                label="Nome"
+                                htmlFor="name"
+                                error={form.errors.name}
                             >
                                 <Input
-                                    id="city"
-                                    value={form.data.city}
+                                    id="name"
+                                    value={form.data.name}
                                     onChange={(e) =>
-                                        form.setData('city', e.target.value)
+                                        form.setData('name', e.target.value)
                                     }
-                                    placeholder="Brasília"
+                                    placeholder="Teatro UNIP"
                                 />
                             </FormField>
                             <FormField
-                                label="UF"
-                                htmlFor="state"
-                                error={form.errors.state}
+                                label="Busca no mapa (Google Maps)"
+                                htmlFor="maps_query"
+                                error={form.errors.maps_query}
                             >
                                 <Input
-                                    id="state"
-                                    value={form.data.state}
+                                    id="maps_query"
+                                    value={form.data.maps_query}
                                     onChange={(e) =>
                                         form.setData(
-                                            'state',
-                                            e.target.value.toUpperCase(),
+                                            'maps_query',
+                                            e.target.value,
                                         )
                                     }
-                                    maxLength={2}
-                                    placeholder="DF"
+                                    placeholder="Teatro UNIP Asa Sul Brasília"
                                 />
                             </FormField>
-                        </div>
-                        <FormField
-                            label="Endereço"
-                            htmlFor="address"
-                            error={form.errors.address}
-                        >
-                            <Input
-                                id="address"
-                                value={form.data.address}
-                                onChange={(e) =>
-                                    form.setData('address', e.target.value)
-                                }
-                                placeholder="SGAS I, Quadra 913, Asa Sul"
-                            />
-                        </FormField>
-                        <FormField
-                            label="Busca no mapa (Google Maps)"
-                            htmlFor="maps_query"
-                            error={form.errors.maps_query}
-                        >
-                            <Input
-                                id="maps_query"
-                                value={form.data.maps_query}
-                                onChange={(e) =>
-                                    form.setData('maps_query', e.target.value)
-                                }
-                                placeholder="Teatro UNIP Asa Sul Brasília"
-                            />
-                        </FormField>
-                        <p className="flex items-start gap-1.5 font-body text-[11px] text-faint">
-                            <Icon name="info" size={14} className="mt-px" />O
-                            mapa de assentos do local é cadastrado à parte
-                            (importação dos lugares).
-                        </p>
-                    </div>
+                            <p className="flex items-start gap-1.5 font-body text-[11px] text-faint">
+                                <Icon name="info" size={14} className="mt-px" />
+                                O mapa de assentos do local é cadastrado à parte
+                                (importação dos lugares).
+                            </p>
+                        </FormSection>
+
+                        <FormSection title="Endereço">
+                            <div className="grid grid-cols-[1fr_88px] gap-4 sm:grid-cols-[1fr_120px]">
+                                <FormField
+                                    label="Cidade"
+                                    htmlFor="city"
+                                    error={form.errors.city}
+                                >
+                                    <Input
+                                        id="city"
+                                        value={form.data.city}
+                                        onChange={(e) =>
+                                            form.setData('city', e.target.value)
+                                        }
+                                        placeholder="Brasília"
+                                    />
+                                </FormField>
+                                <FormField
+                                    label="UF"
+                                    htmlFor="state"
+                                    error={form.errors.state}
+                                >
+                                    <Input
+                                        id="state"
+                                        value={form.data.state}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'state',
+                                                e.target.value.toUpperCase(),
+                                            )
+                                        }
+                                        maxLength={2}
+                                        placeholder="DF"
+                                    />
+                                </FormField>
+                            </div>
+                            <FormField
+                                label="Endereço"
+                                htmlFor="address"
+                                error={form.errors.address}
+                            >
+                                <Input
+                                    id="address"
+                                    value={form.data.address}
+                                    onChange={(e) =>
+                                        form.setData('address', e.target.value)
+                                    }
+                                    placeholder="SGAS I, Quadra 913, Asa Sul"
+                                />
+                            </FormField>
+                        </FormSection>
+                    </FormColumns>
 
                     <FormActions>
                         <Button asChild variant="secondary">
@@ -218,23 +230,22 @@ export default function VenueForm({ venue }: { venue: VenueData | null }) {
                 </form>
 
                 {editing && venue && (
-                    <div className="mt-6 rounded-card border border-border bg-surface p-4 sm:p-6">
-                        <h2 className="font-display text-display-sm text-foreground uppercase">
-                            Mapa de assentos
-                        </h2>
-                        <p className="mt-1 font-body text-sm text-muted-foreground">
-                            {venue.seatsCount > 0
+                    <FormSection
+                        className="mt-6"
+                        title="Mapa de assentos"
+                        description={
+                            venue.seatsCount > 0
                                 ? `${venue.seatsCount} assentos cadastrados.`
-                                : 'Nenhum assento cadastrado ainda — gere uma grade ou importe um arquivo.'}
-                        </p>
-
+                                : 'Nenhum assento cadastrado ainda: gere uma grade ou importe um arquivo.'
+                        }
+                    >
                         {venue.canEditMap ? (
-                            <div className="mt-5 flex flex-col gap-5">
+                            <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:gap-6">
                                 <div>
                                     <p className="kicker text-faint">
                                         Gerar grade
                                     </p>
-                                    <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                                    <FieldRow className="mt-2">
                                         <FormField
                                             label="Fileiras"
                                             htmlFor="grid-rows"
@@ -265,7 +276,7 @@ export default function VenueForm({ venue }: { venue: VenueData | null }) {
                                                 }
                                             />
                                         </FormField>
-                                    </div>
+                                    </FieldRow>
                                     <div className="mt-3">
                                         <Button
                                             type="button"
@@ -283,7 +294,7 @@ export default function VenueForm({ venue }: { venue: VenueData | null }) {
                                     </p>
                                 </div>
 
-                                <div className="border-t border-border pt-5">
+                                <div className="border-t border-border pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
                                     <p className="kicker text-faint">
                                         Importar de arquivo
                                     </p>
@@ -309,7 +320,7 @@ export default function VenueForm({ venue }: { venue: VenueData | null }) {
                                 </div>
                             </div>
                         ) : (
-                            <p className="mt-4 flex items-start gap-1.5 font-body text-xs text-warning-text">
+                            <p className="flex items-start gap-1.5 font-body text-xs text-warning-text">
                                 <Icon
                                     name="alert"
                                     size={14}
@@ -319,9 +330,9 @@ export default function VenueForm({ venue }: { venue: VenueData | null }) {
                                 eventos usando este local.
                             </p>
                         )}
-                    </div>
+                    </FormSection>
                 )}
-            </div>
+            </AdminPage>
         </>
     );
 }

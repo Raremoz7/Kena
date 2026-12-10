@@ -68,6 +68,16 @@ export function FormSection({
 }
 
 /** Dois campos lado a lado a partir de sm; um embaixo do outro no celular. */
-export function FieldRow({ children }: { children: ReactNode }) {
-    return <div className="grid gap-4 sm:grid-cols-2">{children}</div>;
+export function FieldRow({
+    children,
+    className,
+}: {
+    children: ReactNode;
+    className?: string;
+}) {
+    return (
+        <div className={cn('grid gap-4 sm:grid-cols-2', className)}>
+            {children}
+        </div>
+    );
 }
