@@ -82,6 +82,9 @@ class SettingsController extends Controller
                 'mpPublicKey' => filled(MercadoPagoSettings::publicKey()),
                 'mpWebhookSecret' => filled(MercadoPagoSettings::webhookSecret()),
                 'mail' => MailSettings::isConfigured(),
+                // A organização pode vender agora? (verdade do servidor: suspensa, provedor e conta aprovada)
+                'canSell' => ! $platform && (bool) Organization::query()->find(CurrentOrganization::id() ?? Organization::DEFAULT_ID)?->canSell(),
+                'isMain' => (CurrentOrganization::id() ?? Organization::DEFAULT_ID) === Organization::DEFAULT_ID,
             ],
         ]);
     }
