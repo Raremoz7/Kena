@@ -4,6 +4,7 @@ import { Avatar } from '@/components/atoms/Avatar';
 import { Button } from '@/components/atoms/Button';
 import { Input } from '@/components/atoms/Input';
 import { FormField } from '@/components/molecules/FormField';
+import { FormColumns, FormSection } from '@/components/molecules/FormSection';
 import { AdminPage, PageHeader } from '@/components/molecules/PageHeader';
 import { useAdminNav } from '@/components/organisms/AdminSidebar';
 import PasswordInput from '@/components/password-input';
@@ -44,11 +45,9 @@ export default function Account({
                     description={`Você entra no painel com ${account.email}.`}
                 />
 
-                <div className="grid items-start gap-6 md:grid-cols-2 xl:max-w-5xl">
-                    <form
-                        onSubmit={saveProfile}
-                        className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-6"
-                    >
+                <FormColumns className="md:grid-cols-2 lg:max-w-5xl">
+                    <form onSubmit={saveProfile}>
+                      <FormSection>
                         <div className="flex items-center gap-4 border-b border-border pb-4">
                             <Avatar name={account.name} size={56} />
                             <div className="min-w-0">
@@ -86,15 +85,11 @@ export default function Account({
                                 Salvar nome
                             </Button>
                         </div>
+                      </FormSection>
                     </form>
 
-                    <form
-                        onSubmit={savePassword}
-                        className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-6"
-                    >
-                        <h2 className="font-display text-display-sm text-foreground uppercase">
-                            Trocar senha
-                        </h2>
+                    <form onSubmit={savePassword}>
+                      <FormSection title="Trocar senha">
                         <FormField
                             label="Senha atual"
                             htmlFor="acc-current"
@@ -160,8 +155,9 @@ export default function Account({
                                 Trocar senha
                             </Button>
                         </div>
+                      </FormSection>
                     </form>
-                </div>
+                </FormColumns>
             </AdminPage>
         </>
     );
