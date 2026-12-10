@@ -53,6 +53,8 @@ interface Setup {
     mpPublicKey: boolean;
     mpWebhookSecret: boolean;
     mail: boolean;
+    canSell: boolean;
+    isMain: boolean;
 }
 
 interface Gw {
@@ -454,13 +456,13 @@ export default function Settings({
 
     // Organizador: com OAuth, falta só conectar a conta. Plataforma: credenciais
     // (ou a aplicação OAuth), webhook e SMTP.
-    const mpReady = mpOauth.enabled
-        ? platform
+    // Organizador: o servidor diz se já pode vender (suspensão, provedor e conta
+    // aprovada). Nunca "tudo pronto" só porque a tela abriu.
+    const mpReady = platform
+        ? mpOauth.enabled
             ? mpOauth.configured
             : setup.mpAccessToken && setup.mpPublicKey
-        : platform
-          ? setup.mpAccessToken && setup.mpPublicKey
-          : true;
+        : setup.canSell;
     const allReady =
         mpReady && (!platform || (setup.mpWebhookSecret && setup.mail));
     // Diagnóstico confere as credenciais de quem as configura.
@@ -496,37 +498,62 @@ export default function Settings({
                         </Badge>
                     </div>
                     <ul className="mt-4 flex flex-col gap-2.5">
-                        {mpOauth.enabled && !platform && (
+                        {!platform && asaas.enabled && !setup.isMain && (
+                            <>
+                                <ChecklistItem
+                                    done={asaas.account?.status === 'active'}
+                                    label="Conta de pagamento aprovada pelo Asaas"
+                                />
+                                <ChecklistItem
+                                    done={setup.canSell}
+                                    label={
+                                        setup.canSell
+                                            ? 'Vendas liberadas'
+                                            : 'Vendas liberadas pela Kena depois da aprovação'
+                                    }
+                                />
+                            </>
+                        )}
+                        {mpOauth.enabled && !platform && !asaas.enabled && (
                             <ChecklistItem
                                 done={setup.mpAccessToken && setup.mpPublicKey}
                                 label={
                                     mpOauth.legacy
-                                        ? 'Mercado Pago — vendas pela conta configurada no servidor'
-                                        : 'Mercado Pago — conta conectada'
+                                        ? 'Mercado Pago: vendas pela conta configurada no servidor'
+                                        : 'Mercado Pago: conta conectada'
                                 }
                             />
                         )}
                         {mpOauth.enabled && platform && (
                             <ChecklistItem
                                 done={mpOauth.configured}
-                                label="Mercado Pago — aplicação OAuth (Client ID e Secret)"
+                                label="Mercado Pago: aplicação OAuth (Client ID e Secret)"
                             />
                         )}
-                        {!mpOauth.enabled && !platform && (
+                        {!mpOauth.enabled && !platform && setup.isMain && (
                             <ChecklistItem
-                                done={setup.mpAccessToken}
-                                label="Mercado Pago — vendas pela conta da plataforma"
+                                done={setup.canSell}
+                                label="Mercado Pago: vendas pela conta da plataforma"
                             />
                         )}
+                        {!mpOauth.enabled &&
+                            !platform &&
+                            !setup.isMain &&
+                            !asaas.enabled && (
+                                <ChecklistItem
+                                    done={false}
+                                    label="Conta de pagamento: ainda não disponível. Fale com a Kena."
+                                />
+                            )}
                         {!mpOauth.enabled && platform && (
                             <>
                                 <ChecklistItem
                                     done={setup.mpAccessToken}
-                                    label="Mercado Pago — Access Token"
+                                    label="Mercado Pago: Access Token"
                                 />
                                 <ChecklistItem
                                     done={setup.mpPublicKey}
-                                    label="Mercado Pago — Public Key"
+                                    label="Mercado Pago: Public Key"
                                 />
                             </>
                         )}
@@ -534,7 +561,7 @@ export default function Settings({
                             <>
                                 <ChecklistItem
                                     done={setup.mpWebhookSecret}
-                                    label="Mercado Pago — Webhook Secret"
+                                    label="Mercado Pago: Webhook Secret"
                                 />
                                 <ChecklistItem
                                     done={setup.mail}

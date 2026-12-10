@@ -83,6 +83,12 @@ class Organization extends Model
             return false;
         }
 
+        // Organização no Asaas: só vende com a subconta aprovada (a venda cai nela).
+        if ($this->payment_provider === self::PROVIDER_ASAAS) {
+            return (bool) config('kena.asaas.enabled', false)
+                && AsaasAccount::forOrganization($this->id)?->isActive() === true;
+        }
+
         if (MercadoPagoSettings::usesLegacyCredentials($this->id)) {
             return true;
         }
@@ -104,8 +110,21 @@ class Organization extends Model
     {
         $query->where('status', self::STATUS_ACTIVE);
 
+        // Organização no Asaas com a subconta aprovada (mesma regra de canSell()).
+        $asaasReady = fn (Builder $q) => $q
+            ->where('payment_provider', self::PROVIDER_ASAAS)
+            ->whereExists(fn ($e) => $e->selectRaw('1')
+                ->from('asaas_accounts')
+                ->whereColumn('asaas_accounts.organization_id', 'organizations.id')
+                ->whereNull('asaas_accounts.disconnected_at')
+                ->where('asaas_accounts.environment', config('kena.asaas.environment'))
+                ->where('asaas_accounts.status', AsaasAccount::STATUS_ACTIVE));
+        $asaasOn = (bool) config('kena.asaas.enabled', false);
+
         if (! MercadoPagoOAuth::enabled()) {
-            $query->whereKey(self::DEFAULT_ID);
+            $query->where(fn (Builder $q) => $q
+                ->whereKey(self::DEFAULT_ID)
+                ->when($asaasOn, fn (Builder $w) => $w->orWhere($asaasReady)));
 
             return;
         }
@@ -116,12 +135,16 @@ class Organization extends Model
             ->whereNull('mercadopago_accounts.disconnected_at');
         $legacy = filled(MercadoPagoSettings::legacyAccessToken());
 
-        $query->where(function (Builder $q) use ($connected, $legacy): void {
+        $query->where(function (Builder $q) use ($connected, $legacy, $asaasOn, $asaasReady): void {
             $q->whereExists(fn ($e) => $connected($e)
                 // Vencida e sem renovação não recebe: sai da vitrine.
                 ->where(fn ($u) => $u->whereNull('mercadopago_accounts.refresh_failed_at')
                     ->orWhereNull('mercadopago_accounts.expires_at')
                     ->orWhere('mercadopago_accounts.expires_at', '>', now())));
+
+            if ($asaasOn) {
+                $q->orWhere($asaasReady);
+            }
 
             // A principal sem conta conectada vende pela credencial do servidor.
             if ($legacy) {
