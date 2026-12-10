@@ -1,11 +1,16 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/atoms/Button';
-import { Icon } from '@/components/atoms/Icon';
 import { Input } from '@/components/atoms/Input';
 import { Select } from '@/components/atoms/Select';
 import { FormActions } from '@/components/molecules/FormActions';
 import { FormField } from '@/components/molecules/FormField';
+import {
+    FieldRow,
+    FormColumns,
+    FormSection,
+} from '@/components/molecules/FormSection';
+import { AdminPage, PageHeader } from '@/components/molecules/PageHeader';
 
 interface EventOption {
     id: number;
@@ -55,155 +60,168 @@ export default function CouponForm({
     return (
         <>
             <Head title={editing ? 'Editar cupom' : 'Novo cupom'} />
-            <div className="mx-auto max-w-2xl px-4 pt-5 pb-8 sm:px-8 sm:py-8">
-                <Link
-                    href="/organizadores/cupons"
-                    className="-ml-1 inline-flex min-h-9 items-center gap-1 font-body text-sm text-muted-foreground hover:text-foreground"
-                >
-                    <Icon name="chevron-left" size={16} /> Cupons
-                </Link>
-                <h1 className="mt-2 font-display text-display-md text-foreground uppercase sm:text-display-lg">
-                    {editing ? 'Editar cupom' : 'Novo cupom'}
-                </h1>
+            <AdminPage>
+                <PageHeader
+                    back={{ href: '/organizadores/cupons', label: 'Cupons' }}
+                    title={editing ? 'Editar cupom' : 'Novo cupom'}
+                />
 
-                <form onSubmit={submit} className="mt-6 flex flex-col gap-5">
-                    <div className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-6">
-                        <FormField
-                            label="Código"
-                            htmlFor="code"
-                            error={form.errors.code}
+                <form onSubmit={submit} className="flex flex-col gap-5">
+                    <FormColumns>
+                        <FormSection
+                            title="Desconto"
+                            description="Código que o comprador digita e quanto ele abate."
                         >
-                            <Input
-                                id="code"
-                                value={form.data.code}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'code',
-                                        e.target.value.toUpperCase(),
-                                    )
-                                }
-                                placeholder="NOITE10"
-                                className="uppercase"
-                            />
-                        </FormField>
-
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <FormField label="Tipo" htmlFor="type">
-                                <Select
-                                    id="type"
-                                    value={form.data.type}
-                                    onChange={(e) =>
-                                        form.setData('type', e.target.value)
-                                    }
-                                >
-                                    <option value="percent">
-                                        Percentual (%)
-                                    </option>
-                                    <option value="fixed">
-                                        Valor fixo (R$)
-                                    </option>
-                                </Select>
-                            </FormField>
                             <FormField
-                                label={
-                                    isPercent ? 'Desconto (%)' : 'Desconto (R$)'
-                                }
-                                htmlFor="value"
-                                error={form.errors.value}
+                                label="Código"
+                                htmlFor="code"
+                                error={form.errors.code}
                             >
                                 <Input
-                                    id="value"
-                                    type="number"
-                                    step={isPercent ? '1' : '0.01'}
-                                    inputMode="decimal"
-                                    value={form.data.value}
-                                    onChange={(e) =>
-                                        form.setData('value', e.target.value)
-                                    }
-                                    placeholder={isPercent ? '10' : '15,00'}
-                                />
-                            </FormField>
-                        </div>
-
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <FormField
-                                label="Limite de usos"
-                                htmlFor="max_uses"
-                                helper="Em branco = ilimitado."
-                                error={form.errors.max_uses}
-                            >
-                                <Input
-                                    id="max_uses"
-                                    type="number"
-                                    inputMode="numeric"
-                                    value={form.data.max_uses}
-                                    onChange={(e) =>
-                                        form.setData('max_uses', e.target.value)
-                                    }
-                                    placeholder="Ilimitado"
-                                />
-                            </FormField>
-                            <FormField
-                                label="Expira em"
-                                htmlFor="expires_at"
-                                helper="Em branco = sem validade."
-                            >
-                                <Input
-                                    id="expires_at"
-                                    type="datetime-local"
-                                    value={form.data.expires_at}
+                                    id="code"
+                                    value={form.data.code}
                                     onChange={(e) =>
                                         form.setData(
-                                            'expires_at',
-                                            e.target.value,
+                                            'code',
+                                            e.target.value.toUpperCase(),
                                         )
                                     }
+                                    placeholder="NOITE10"
+                                    className="uppercase"
                                 />
                             </FormField>
-                        </div>
 
-                        <FormField
-                            label="Evento"
-                            htmlFor="event_id"
-                            helper="Restringe o cupom a um evento."
+                            <FieldRow>
+                                <FormField label="Tipo" htmlFor="type">
+                                    <Select
+                                        id="type"
+                                        value={form.data.type}
+                                        onChange={(e) =>
+                                            form.setData('type', e.target.value)
+                                        }
+                                    >
+                                        <option value="percent">
+                                            Percentual (%)
+                                        </option>
+                                        <option value="fixed">
+                                            Valor fixo (R$)
+                                        </option>
+                                    </Select>
+                                </FormField>
+                                <FormField
+                                    label={
+                                        isPercent
+                                            ? 'Desconto (%)'
+                                            : 'Desconto (R$)'
+                                    }
+                                    htmlFor="value"
+                                    error={form.errors.value}
+                                >
+                                    <Input
+                                        id="value"
+                                        type="number"
+                                        step={isPercent ? '1' : '0.01'}
+                                        inputMode="decimal"
+                                        value={form.data.value}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'value',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder={isPercent ? '10' : '15,00'}
+                                    />
+                                </FormField>
+                            </FieldRow>
+                        </FormSection>
+
+                        <FormSection
+                            title="Regras"
+                            description="Limites e onde o cupom vale."
                         >
-                            <Select
-                                id="event_id"
-                                value={
-                                    form.data.event_id === ''
-                                        ? ''
-                                        : String(form.data.event_id)
-                                }
-                                onChange={(e) =>
-                                    form.setData(
-                                        'event_id',
-                                        e.target.value
-                                            ? Number(e.target.value)
-                                            : '',
-                                    )
-                                }
-                            >
-                                <option value="">Todos os eventos</option>
-                                {events.map((ev) => (
-                                    <option key={ev.id} value={ev.id}>
-                                        {ev.title}
-                                    </option>
-                                ))}
-                            </Select>
-                        </FormField>
+                            <FieldRow>
+                                <FormField
+                                    label="Limite de usos"
+                                    htmlFor="max_uses"
+                                    helper="Em branco = ilimitado."
+                                    error={form.errors.max_uses}
+                                >
+                                    <Input
+                                        id="max_uses"
+                                        type="number"
+                                        inputMode="numeric"
+                                        value={form.data.max_uses}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'max_uses',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Ilimitado"
+                                    />
+                                </FormField>
+                                <FormField
+                                    label="Expira em"
+                                    htmlFor="expires_at"
+                                    helper="Em branco = sem validade."
+                                >
+                                    <Input
+                                        id="expires_at"
+                                        type="datetime-local"
+                                        value={form.data.expires_at}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'expires_at',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </FormField>
+                            </FieldRow>
 
-                        <label className="flex items-center gap-2 font-body text-sm text-foreground">
-                            <input
-                                type="checkbox"
-                                checked={form.data.active}
-                                onChange={(e) =>
-                                    form.setData('active', e.target.checked)
-                                }
-                                className="size-4 rounded border-border-strong"
-                            />
-                            Ativo
-                        </label>
-                    </div>
+                            <FormField
+                                label="Evento"
+                                htmlFor="event_id"
+                                helper="Restringe o cupom a um evento."
+                            >
+                                <Select
+                                    id="event_id"
+                                    value={
+                                        form.data.event_id === ''
+                                            ? ''
+                                            : String(form.data.event_id)
+                                    }
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'event_id',
+                                            e.target.value
+                                                ? Number(e.target.value)
+                                                : '',
+                                        )
+                                    }
+                                >
+                                    <option value="">Todos os eventos</option>
+                                    {events.map((ev) => (
+                                        <option key={ev.id} value={ev.id}>
+                                            {ev.title}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </FormField>
+
+                            <label className="flex items-center gap-2 font-body text-sm text-foreground">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.active}
+                                    onChange={(e) =>
+                                        form.setData('active', e.target.checked)
+                                    }
+                                    className="size-4 rounded border-border-strong"
+                                />
+                                Ativo
+                            </label>
+                        </FormSection>
+                    </FormColumns>
 
                     <FormActions>
                         <Button asChild variant="secondary">
@@ -218,7 +236,7 @@ export default function CouponForm({
                         </Button>
                     </FormActions>
                 </form>
-            </div>
+            </AdminPage>
         </>
     );
 }
