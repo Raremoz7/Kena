@@ -1,9 +1,12 @@
 import { Head, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import { Avatar } from '@/components/atoms/Avatar';
 import { Button } from '@/components/atoms/Button';
 import { Input } from '@/components/atoms/Input';
 import { FormField } from '@/components/molecules/FormField';
+import { FormColumns, FormSection } from '@/components/molecules/FormSection';
 import { AdminPage, PageHeader } from '@/components/molecules/PageHeader';
+import { useAdminNav } from '@/components/organisms/AdminSidebar';
 import PasswordInput from '@/components/password-input';
 
 /** Minha conta no painel: nome e senha de quem está logado. */
@@ -12,6 +15,7 @@ export default function Account({
 }: {
     account: { name: string; email: string };
 }) {
+    const { user } = useAdminNav();
     const profile = useForm({ name: account.name });
     const password = useForm({
         current_password: '',
@@ -41,11 +45,27 @@ export default function Account({
                     description={`Você entra no painel com ${account.email}.`}
                 />
 
-                <div className="flex max-w-xl flex-col gap-6">
-                    <form
-                        onSubmit={saveProfile}
-                        className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-6"
-                    >
+                <FormColumns className="md:grid-cols-2 lg:max-w-5xl">
+                    <form onSubmit={saveProfile}>
+                      <FormSection>
+                        <div className="flex items-center gap-4 border-b border-border pb-4">
+                            <Avatar name={account.name} size={56} />
+                            <div className="min-w-0">
+                                <p className="truncate font-body text-base font-medium text-foreground">
+                                    {account.name}
+                                </p>
+                                <p className="truncate font-body text-sm text-muted-foreground">
+                                    {account.email}
+                                </p>
+                                <p className="truncate font-body text-xs text-faint">
+                                    {user?.role === 'organizer'
+                                        ? 'Organizador'
+                                        : 'Equipe'}
+                                    {user?.organizationName &&
+                                        ` · ${user.organizationName}`}
+                                </p>
+                            </div>
+                        </div>
                         <FormField
                             label="Nome"
                             htmlFor="acc-name"
@@ -65,12 +85,11 @@ export default function Account({
                                 Salvar nome
                             </Button>
                         </div>
+                      </FormSection>
                     </form>
 
-                    <form
-                        onSubmit={savePassword}
-                        className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-6"
-                    >
+                    <form onSubmit={savePassword}>
+                      <FormSection title="Trocar senha">
                         <FormField
                             label="Senha atual"
                             htmlFor="acc-current"
@@ -88,37 +107,46 @@ export default function Account({
                                 }
                             />
                         </FormField>
-                        <FormField
-                            label="Nova senha"
-                            htmlFor="acc-new"
-                            helper="Mínimo de 8 caracteres, com letra e número. As outras sessões abertas com esta conta são encerradas."
-                            error={password.errors.password}
-                        >
-                            <PasswordInput
-                                id="acc-new"
-                                value={password.data.password}
-                                autoComplete="new-password"
-                                onChange={(e) =>
-                                    password.setData('password', e.target.value)
-                                }
-                            />
-                        </FormField>
-                        <FormField
-                            label="Confirme a nova senha"
-                            htmlFor="acc-confirm"
-                        >
-                            <PasswordInput
-                                id="acc-confirm"
-                                value={password.data.password_confirmation}
-                                autoComplete="new-password"
-                                onChange={(e) =>
-                                    password.setData(
-                                        'password_confirmation',
-                                        e.target.value,
-                                    )
-                                }
-                            />
-                        </FormField>
+                        <div className="grid gap-4 lg:grid-cols-2">
+                            <FormField
+                                label="Nova senha"
+                                htmlFor="acc-new"
+                                error={password.errors.password}
+                            >
+                                <PasswordInput
+                                    id="acc-new"
+                                    value={password.data.password}
+                                    autoComplete="new-password"
+                                    onChange={(e) =>
+                                        password.setData(
+                                            'password',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </FormField>
+                            <FormField
+                                label="Confirme a nova senha"
+                                htmlFor="acc-confirm"
+                            >
+                                <PasswordInput
+                                    id="acc-confirm"
+                                    value={password.data.password_confirmation}
+                                    autoComplete="new-password"
+                                    onChange={(e) =>
+                                        password.setData(
+                                            'password_confirmation',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </FormField>
+                        </div>
+                        <p className="font-body text-xs text-muted-foreground">
+                            Mínimo de 8 caracteres, com letra e número. As
+                            outras sessões abertas com esta conta são
+                            encerradas.
+                        </p>
                         <div>
                             <Button
                                 type="submit"
@@ -127,8 +155,9 @@ export default function Account({
                                 Trocar senha
                             </Button>
                         </div>
+                      </FormSection>
                     </form>
-                </div>
+                </FormColumns>
             </AdminPage>
         </>
     );
