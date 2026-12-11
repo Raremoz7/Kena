@@ -306,8 +306,8 @@ function CreateForm({
         >
             <p className="font-body text-sm text-muted-foreground">
                 Para receber as vendas dos seus eventos você precisa de uma
-                conta de pagamento. Preencha os dados do titular: o Asaas, nosso
-                parceiro de pagamentos, vai pedir seus documentos por e-mail.
+                conta de pagamento. Preencha os dados do titular: o Asaas, que
+                mantém a conta, vai pedir seus documentos por e-mail.
             </p>
 
             <fieldset className="flex flex-col gap-4">
