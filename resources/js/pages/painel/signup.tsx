@@ -9,7 +9,7 @@ import PasswordInput from '@/components/password-input';
 
 /**
  * Cadastro aberto de organizador: cria a organização e a conta do painel.
- * Entra depois de confirmar o e-mail; para vender, conecta o Mercado Pago.
+ * Entra depois de confirmar o e-mail; para vender, abre a conta de pagamento.
  */
 export default function OrganizerSignup() {
     return (
@@ -153,5 +153,5 @@ export default function OrganizerSignup() {
 OrganizerSignup.layout = {
     title: 'Venda ingressos no Kena',
     description:
-        'Crie sua conta, conecte o Mercado Pago e publique seu evento.',
+        'Crie sua conta, abra sua conta de pagamento e publique seu evento.',
 };

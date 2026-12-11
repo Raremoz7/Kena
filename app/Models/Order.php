@@ -114,6 +114,15 @@ class Order extends Model
         return $this->hasOne(Payment::class)->latestOfMany();
     }
 
+    /**
+     * Instituição de pagamento que processou este pedido, para textos ao comprador.
+     * Pedidos antigos ou sem pagamento seguem como Mercado Pago.
+     */
+    public function paymentProviderName(): string
+    {
+        return $this->payment?->gateway === 'asaas' ? 'Asaas' : 'Mercado Pago';
+    }
+
     /** @return HasMany<Refund, $this> */
     public function refunds(): HasMany
     {

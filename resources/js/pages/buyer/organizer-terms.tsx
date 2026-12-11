@@ -77,13 +77,17 @@ export default function OrganizerTerms({
                 </ul>
             </LegalSection>
 
-            <LegalSection title="3. Recebimento pelo Mercado Pago">
+            <LegalSection title="3. Recebimento pelo Asaas ou Mercado Pago">
                 <ul>
                     <li>
-                        Para vender, você conecta a sua própria conta do Mercado
-                        Pago. Os pagamentos dos compradores são feitos nessa
-                        conta e seguem os termos e prazos do Mercado Pago,
-                        inclusive as tarifas dele.
+                        Para vender, você abre uma conta de pagamento no Asaas
+                        pelo painel do Kena ou, quando for o caso, conecta a sua
+                        própria conta do Mercado Pago. O Asaas e o Mercado Pago
+                        são as instituições responsáveis pelos serviços
+                        financeiros: os pagamentos dos compradores são feitos
+                        nessa conta e seguem os termos, prazos e tarifas da
+                        instituição. O Kena é o canal de acesso e não é
+                        instituição financeira.
                     </li>
                     <li>
                         A taxa do Kena é descontada automaticamente de cada
@@ -93,8 +97,8 @@ export default function OrganizerTerms({
                         condição negociada por escrito.
                     </li>
                     <li>
-                        Desconectar a conta interrompe as vendas novas até você
-                        conectar outra.
+                        Sem uma conta de pagamento ativa, as vendas novas ficam
+                        interrompidas até você abrir ou conectar uma.
                     </li>
                 </ul>
             </LegalSection>
@@ -104,7 +108,8 @@ export default function OrganizerTerms({
                     <li>
                         O comprador pode pedir reembolso pela plataforma até{' '}
                         {policy.refundDeadlineHours} horas antes da sessão. O
-                        estorno sai da sua conta do Mercado Pago.
+                        estorno sai da sua conta de pagamento (Asaas ou Mercado
+                        Pago).
                     </li>
                     <li>
                         Se o evento for cancelado, você deve reembolsar
@@ -119,7 +124,8 @@ export default function OrganizerTerms({
                     </li>
                     <li>
                         Contestações de compra no cartão (chargeback) são
-                        tratadas pelo Mercado Pago com a sua conta.
+                        tratadas pela instituição de pagamento (Asaas ou Mercado
+                        Pago) com a sua conta.
                     </li>
                     <li>
                         Estas regras não afastam os direitos do consumidor

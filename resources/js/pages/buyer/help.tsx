@@ -37,10 +37,11 @@ export default function Help({ support, policy }: LegalPageProps) {
 
             <LegalSection title="Quais formas de pagamento?">
                 <p>
-                    Pix e cartão de crédito, processados pelo Mercado Pago. O
-                    código Pix vale {policy.pixMinutes} minutos e os assentos
-                    continuam reservados nesse período. Os dados do cartão não
-                    passam pelo nosso servidor.
+                    Pix e cartão de crédito, processados pelo Asaas ou pelo
+                    Mercado Pago, conforme o organizador do evento. O código Pix
+                    vale {policy.pixMinutes} minutos e os assentos continuam
+                    reservados nesse período. Os dados do cartão não passam pelo
+                    nosso servidor.
                 </p>
             </LegalSection>
 
@@ -85,10 +86,11 @@ export default function Help({ support, policy }: LegalPageProps) {
                 <p>
                     Em Meus ingressos, use “Pedir reembolso” até{' '}
                     {policy.refundDeadlineHours} horas antes da sessão. O valor
-                    volta pelo mesmo meio de pagamento, no prazo do Mercado
-                    Pago. Depois desse prazo, ou se algum ingresso do pedido já
-                    foi transferido ou usado, fale com o organizador do evento
-                    pelo contato na página do evento ou no e-mail dos ingressos.
+                    volta pelo mesmo meio de pagamento, no prazo da instituição
+                    de pagamento (Asaas ou Mercado Pago). Depois desse prazo, ou
+                    se algum ingresso do pedido já foi transferido ou usado,
+                    fale com o organizador do evento pelo contato na página do
+                    evento ou no e-mail dos ingressos.
                 </p>
                 <p>
                     Se o evento for cancelado, todos os pedidos são reembolsados

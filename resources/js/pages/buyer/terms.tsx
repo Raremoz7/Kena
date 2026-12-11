@@ -52,10 +52,13 @@ export default function Terms({
                     checkout, os ingressos e o controle de entrada.
                 </p>
                 <p>
-                    O pagamento é feito por meio do Mercado Pago e o valor é
-                    destinado ao organizador do evento. O Kena recebe do
-                    organizador uma taxa pelo uso da plataforma, que é
-                    descontada do valor repassado a ele e não é cobrada de você.
+                    O pagamento é processado pelo Asaas ou pelo Mercado Pago,
+                    conforme o organizador, e essa instituição é a responsável
+                    pelos serviços financeiros. O Kena é o canal de acesso e não
+                    é instituição financeira. O valor é destinado ao organizador
+                    do evento. O Kena recebe do organizador uma taxa pelo uso da
+                    plataforma, que é descontada do valor repassado a ele e não
+                    é cobrada de você.
                 </p>
             </LegalSection>
 
@@ -92,9 +95,12 @@ export default function Terms({
                         preço do ingresso ou da foto.
                     </li>
                     <li>
-                        Os pagamentos são processados pelo Mercado Pago. O Kena
-                        não armazena dados de cartão. Na fatura do cartão pode
-                        aparecer o nome do organizador do evento.
+                        Os pagamentos são processados pelo Asaas ou pelo Mercado
+                        Pago, conforme o organizador do evento, e essas
+                        instituições são as responsáveis pelos serviços
+                        financeiros. O Kena não armazena dados de cartão. Na
+                        fatura do cartão pode aparecer o nome do organizador do
+                        evento.
                     </li>
                 </ul>
             </LegalSection>
@@ -130,8 +136,8 @@ export default function Terms({
                     <li>
                         Você pode pedir o reembolso em Meus ingressos até{' '}
                         {policy.refundDeadlineHours} horas antes da sessão. O
-                        estorno volta pelo mesmo meio de pagamento, no prazo do
-                        Mercado Pago.
+                        estorno volta pelo mesmo meio de pagamento, no prazo da
+                        instituição de pagamento (Asaas ou Mercado Pago).
                     </li>
                     <li>
                         Pedidos com ingresso já transferido ou usado não são

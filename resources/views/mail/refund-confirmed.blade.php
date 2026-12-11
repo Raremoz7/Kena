@@ -14,7 +14,7 @@
 <div style="color:#6B5F57;font-size:13px;margin-bottom:6px;">{{ count($seatCodes) === 1 ? 'Assento reembolsado' : 'Assentos reembolsados' }}: <strong style="color:#2A1F1A;">{{ implode(', ', $seatCodes) }}</strong></div>
 @endif
 <div style="color:#2A1F1A;font-size:14px;font-weight:600;">Valor reembolsado: R$ {{ number_format($amount, 2, ',', '.') }}</div>
-<div style="color:#6B5F57;font-size:12px;margin-top:6px;">O estorno aparece no seu meio de pagamento conforme o prazo do Mercado Pago.</div>
+<div style="color:#6B5F57;font-size:12px;margin-top:6px;">O estorno aparece no seu meio de pagamento conforme o prazo do {{ $order->paymentProviderName() }}, instituição responsável pelo pagamento.</div>
 </x-mail.info-panel>
 
 @if (filled($reason ?? null))

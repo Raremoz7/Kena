@@ -94,6 +94,11 @@ export function AsaasAccountCard({
             </div>
 
             <div className="mt-5 flex flex-col gap-4">
+                <p className="font-body text-xs text-muted-foreground">
+                    Conta mantida pelo Asaas, instituição responsável pelos
+                    serviços financeiros. O Kena é apenas o canal de acesso e
+                    não é instituição financeira.
+                </p>
                 {asaas.flash && (
                     <p
                         role="status"
