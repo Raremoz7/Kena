@@ -55,9 +55,10 @@ export default function Privacy({
                     </li>
                     <li>
                         <strong className="text-foreground">Pagamento:</strong>{' '}
-                        os dados do cartão são enviados direto ao Mercado Pago e
-                        nunca ficam no Kena. Guardamos só o identificador e o
-                        status do pagamento.
+                        os dados do cartão são enviados direto ao Asaas ou ao
+                        Mercado Pago, conforme o organizador, e nunca ficam no
+                        Kena. Guardamos só o identificador e o status do
+                        pagamento.
                     </li>
                     <li>
                         <strong className="text-foreground">
@@ -100,8 +101,8 @@ export default function Privacy({
                     <li>Cumprir obrigações legais e fiscais.</li>
                 </ul>
                 <p>
-                    O CPF é pedido porque o Mercado Pago exige a identificação
-                    do pagador.
+                    O CPF é pedido porque a instituição de pagamento (Asaas ou
+                    Mercado Pago) exige a identificação do pagador.
                 </p>
             </LegalSection>
 
@@ -118,11 +119,13 @@ export default function Privacy({
                     </li>
                     <li>
                         <strong className="text-foreground">
-                            Mercado Pago:
+                            Asaas e Mercado Pago:
                         </strong>{' '}
                         processamento dos pagamentos, na conta do organizador do
-                        evento. Os dados do pagador (nome, e-mail e CPF) são
-                        enviados ao Mercado Pago para a cobrança.
+                        evento, por uma dessas duas instituições, que são as
+                        responsáveis pelos serviços financeiros. Os dados do
+                        pagador (nome, e-mail e CPF) são enviados a ela para a
+                        cobrança.
                     </li>
                     <li>
                         <strong className="text-foreground">Brevo:</strong>{' '}

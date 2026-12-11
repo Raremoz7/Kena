@@ -94,6 +94,11 @@ export function AsaasAccountCard({
             </div>
 
             <div className="mt-5 flex flex-col gap-4">
+                <p className="font-body text-xs text-muted-foreground">
+                    Conta mantida pelo Asaas, instituição responsável pelos
+                    serviços financeiros. O Kena é apenas o canal de acesso e
+                    não é instituição financeira.
+                </p>
                 {asaas.flash && (
                     <p
                         role="status"
@@ -301,8 +306,8 @@ function CreateForm({
         >
             <p className="font-body text-sm text-muted-foreground">
                 Para receber as vendas dos seus eventos você precisa de uma
-                conta de pagamento. Preencha os dados do titular: o Asaas, nosso
-                parceiro de pagamentos, vai pedir seus documentos por e-mail.
+                conta de pagamento. Preencha os dados do titular: o Asaas, que
+                mantém a conta, vai pedir seus documentos por e-mail.
             </p>
 
             <fieldset className="flex flex-col gap-4">
